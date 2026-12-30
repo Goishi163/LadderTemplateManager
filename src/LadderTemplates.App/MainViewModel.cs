@@ -1,0 +1,393 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using LadderTemplates.Core;
+
+namespace LadderTemplates.App;
+
+/// <summary>コメントの文字置換の1組。</summary>
+public partial class ReplaceRow(string from, Action changed) : ObservableObject
+{
+    [ObservableProperty] private string _from = from;
+    [ObservableProperty] private string _to = "";
+    partial void OnFromChanged(string value) => changed();
+    partial void OnToChanged(string value) => changed();
+}
+
+public sealed record TemplateItem(LadderTemplate Template) : ITreeNode
+{
+    public bool IsExpanded { get; set; }
+    public bool IsClip => Template.Clip != null;
+    public string Name => Template.Name;
+    /// <summary>一覧でタイトルの横に出すタグ。</summary>
+    public List<TemplateTag> Tags { get; } = TemplateTag.Of(Template);
+    public string Category => Template.Category.Length > 0 ? Template.Category : "(分類なし)";
+}
+
+public sealed record TemplateTag(string Text, string Color, string Background)
+{
+    public static List<TemplateTag> Of(LadderTemplate t)
+    {
+        List<TemplateTag> tags = [];
+        if (t.UsesLabels == true) tags.Add(new("ラベル", "#0B5CAD", "#E3EFFB"));
+        if (t.UsesStructs == true) tags.Add(new("構造体", "#1B6E3C", "#E2F3E8"));
+        if (t.UsesFbs == true) tags.Add(new("FB", "#8A4B00", "#FBEBD6"));
+        return tags;
+    }
+}
+
+public partial class MainViewModel : ObservableObject
+{
+    public TemplateStore Store { get; }
+    public AppSettings Settings { get; private set; }
+    private List<LadderTemplate> _all = [];
+    private List<LadderLine> _completed = [];
+    private ClipLadder? _clip;
+    private DeviceTable? _table;
+
+    /// <summary>左の一覧。検索しているときは、当てはまるテンプレートだけを、すべて開いて出す。</summary>
+    [ObservableProperty] private List<ITreeNode> _nodes = [];
+    [ObservableProperty] private ITreeNode? _selectedNode;
+    private List<TemplateItem> _items = [];
+    public ObservableCollection<DeviceRow> Rows { get; } = [];
+    /// <summary>n、m、k などの変数と値だけの表。Rows と同じ番号を見ている。</summary>
+    public ObservableCollection<ValueRow> Values { get; } = [];
+    /// <summary>GX Works3 へ渡すラベルの定義。使うときに変えた名前と、文字置換を反映してある。</summary>
+    public ObservableCollection<LabelRow> Labels { get; } = [];
+    [ObservableProperty] private bool _hasLabels;
+    [ObservableProperty] private string _labelHeader = "";
+    [ObservableProperty] private bool _showsLabels;
+    [ObservableProperty] private string _labelNote = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDefinitions))] private List<DefinitionCopy> _definitionCopies = [];
+    /// <summary>「ラベル」の表に出す行。実デバイスで出力するときは、FB のインスタンスだけにする。</summary>
+    [ObservableProperty] private IEnumerable<LabelRow> _shownLabels = [];
+
+    // ラベルを実デバイスに置き換えて出力する
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UseLabels))] private bool _useDevices;
+    public bool UseLabels { get => !UseDevices; set => UseDevices = !value; }
+    /// <summary>ラベルを使うテンプレートなので、出力のしかたを選べる。</summary>
+    [ObservableProperty] private bool _canUseDevices;
+    [ObservableProperty] private string _assignNote = "";
+    public ObservableCollection<AssignRow> Assigns { get; } = [];
+    private LabelAssignment? _assignment;
+    partial void OnUseDevicesChanged(bool value) => Update();
+
+    public bool HasDefinitions => DefinitionCopies.Count > 0;
+    public ObservableCollection<ReplaceRow> Replaces { get; } = [];
+
+    [ObservableProperty] private string _search = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(IsClip), nameof(IsText))] private TemplateItem? _selected;
+    [ObservableProperty] private LadderDiagram? _diagram;
+    [ObservableProperty] private string _listing = "";
+    [ObservableProperty] private bool _isReady;
+    [ObservableProperty] private string _status = "";
+    [ObservableProperty] private string _problem = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTemplates))] private bool _isEmpty;
+    public bool HasTemplates => !IsEmpty;
+    public IReadOnlyList<LadderTemplate> Templates => _all;
+    public bool HasSelection => Selected != null;
+    /// <summary>GX Works3 からコピーして登録したテンプレート。直接貼り付けられる。</summary>
+    public bool IsClip => Selected?.IsClip == true;
+    public bool IsText => Selected?.IsClip == false;
+    public string SeriesText => "機種: " + (Settings.Series == PlcSeries.IqF ? "iQ-F (FX5)、X/Yは8進数" : "iQ-R、X/Yは16進数");
+
+    public MainViewModel(TemplateStore store)
+    {
+        Store = store;
+        Settings = store.LoadSettings();
+        store.RemoveSamples();
+        Reload(null);
+    }
+
+    public void Reload(string? selectId)
+    {
+        _all = Store.LoadAll(out var failed);
+        foreach (var t in _all) Normalize(t, Settings.Series);
+        IsEmpty = _all.Count == 0;
+        Status = failed.Count > 0 ? "読み込めないテンプレートがあります: " + string.Join(", ", failed) : "";
+        selectId ??= Selected?.Template.Id;
+        Selected = null;
+        Filter();
+        Selected = _items.FirstOrDefault(i => i.Template.Id == selectId) ?? CategoryNode.Templates(Nodes).FirstOrDefault();
+    }
+
+    /// <summary>以前の版で保存したものを、いまの書き方に直す。</summary>
+    private static void Normalize(LadderTemplate t, PlcSeries series)
+    {
+        TemplateEngine.MakeAllVariable(t, series);
+        SampleTemplates.Upgrade(t);
+        t.InferUses();
+    }
+
+    /// <summary>書き出したファイルを読み、いまの一覧と比べる。まだ保存しない。</summary>
+    public (List<ImportItem> Items, PlcSeries Series) ReadImport(byte[] file)
+    {
+        var (templates, series) = TemplateExchange.Read(file);
+        foreach (var t in templates) Normalize(t, series);
+        return (TemplateExchange.Compare(templates, _all), series);
+    }
+
+    /// <summary>選んだとおりに保存する。上書きは、選んだ行だけで行う。</summary>
+    public void Import(IEnumerable<TransferRow> rows)
+    {
+        var used = _all.ToList();
+        int added = 0, replaced = 0;
+        string? select = null;
+        foreach (var r in rows)
+        {
+            var t = r.Template;
+            if (r.Choice == TransferRow.Skip) continue;
+            if (r.Choice == TransferRow.Overwrite) { t.Id = r.Current!.Id; replaced++; }
+            else
+            {
+                // 名前を変えずに足すときも、いまあるファイルを上書きしないように、同じ Id は使わない
+                if (used.Any(u => u.Id == t.Id)) t.Id = Guid.NewGuid().ToString("N");
+                if (r.Choice == TransferRow.Rename)
+                    t.Name = TemplateExchange.UniqueName(t.Name, used.Where(u => u.Uses.SequenceEqual(t.Uses)).Select(u => u.Name));
+                used.Add(t);
+                added++;
+            }
+            Store.Save(t);
+            select ??= t.Id;
+        }
+        Search = "";
+        Reload(select);
+        Status = $"インポートしました。追加 {added}件、上書き {replaced}件";
+    }
+
+    private void Filter()
+    {
+        var keep = Selected;
+        var words = Search.Split((char[])[' ', '　'], StringSplitOptions.RemoveEmptyEntries);
+        _items = [];
+        foreach (var t in _all)
+        {
+            var text = $"{t.Name} {t.Category} {t.Description} {string.Join(' ', TemplateTag.Of(t).Select(g => g.Text))}";
+            if (words.All(w => text.Contains(w, StringComparison.CurrentCultureIgnoreCase))) _items.Add(new(t));
+        }
+        SaveCollapsed();
+        var searching = words.Length > 0;
+        Nodes = CategoryNode.Build(_items, path => searching || !Settings.Collapsed.Contains(path));
+        if (!searching)
+            foreach (var n in CategoryNode.All(Nodes))
+                n.PropertyChanged += (_, _) => SaveCollapsed();
+        _searching = searching;
+        Selected = _items.FirstOrDefault(i => i.Template == keep?.Template);
+    }
+
+    private bool _searching;
+
+    /// <summary>閉じてある分類を覚える。検索中の開閉は覚えない。</summary>
+    private void SaveCollapsed()
+    {
+        if (_searching || Nodes.Count == 0) return;
+        var all = CategoryNode.All(Nodes).ToList();
+        var closed = Settings.Collapsed.Where(p => all.All(n => n.Path != p)).Concat(all.Where(n => !n.IsExpanded).Select(n => n.Path)).Distinct().ToList();
+        if (closed.SequenceEqual(Settings.Collapsed)) return;
+        Settings.Collapsed = closed;
+        try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>新しいテンプレートの分類。選んでいる分類か、選んでいるテンプレートの分類にする。</summary>
+    public string CurrentCategory => SelectedNode is CategoryNode c ? c.Path : Selected?.Template.Category ?? "";
+    public List<string> Categories => _all.Select(t => string.Join('/', LadderTemplate.CategoryPath(t.Category))).Where(c => c.Length > 0).Distinct().Order().ToList();
+
+    partial void OnSelectedNodeChanged(ITreeNode? value)
+    {
+        if (value is TemplateItem item) Selected = item;
+    }
+
+    partial void OnSearchChanged(string value) => Filter();
+
+    partial void OnSelectedChanged(TemplateItem? value)
+    {
+        // 閉じた分類の中にあれば、見えるように開く
+        if (value != null)
+            foreach (var n in CategoryNode.All(Nodes).Where(n => CategoryNode.Templates(n.Children).Contains(value))) n.IsExpanded = true;
+        SelectedNode = value;
+        _useDevices = false; // テンプレートを替えたら、ラベルのままに戻す
+        OnPropertyChanged(nameof(UseDevices));
+        OnPropertyChanged(nameof(UseLabels));
+        _assignment = null;
+        Assigns.Clear();
+        Labels.Clear();
+        Rows.Clear();
+        Values.Clear();
+        _clip = null;
+        _table = null;
+        if (value != null)
+        {
+            var t = value.Template;
+            try { if (t.Clip != null) _clip = new(t.Clip); }
+            catch (LadderFormatException) { } // Update で「壊れている」と出す
+            // コメントやラベル名に ○○ や △△ があれば、置き換える文字の欄を最初から出しておく
+            Replaces.Clear();
+            foreach (var p in CommentText.FindPlaceholders(t.Comments.Values.Concat(InstructionList.Parse(t.Body).Select(l => l.Note)).Concat(t.Variables.Select(v => v.Default))
+                         .Concat(t.Labels.Concat(t.Structs.SelectMany(s => s.Members)).SelectMany(l => new[] { l.Name, l.Comment }))).DefaultIfEmpty("○○"))
+                AddReplace(p);
+            _table = new(t) { Replace = Replace };
+            _table.Update(Settings.Series);
+            _assignment = new(t.Structs, t.UsesFbs == true);
+            foreach (var r in DeviceRow.Sorted(_table.Rows.Select(e => new DeviceRow(e, t.Comments.GetValueOrDefault(e.Key, ""), Replace, Update)), Rank)) Rows.Add(r);
+            // 変数の値も、デバイスの表と同じ順に並べる
+            foreach (var r in Rows.Where(r => r.Entry.IsMaster)) Values.Add(new(r.Entry, () => Settings.Series, Update));
+        }
+        Update();
+    }
+
+    public void AddReplace(string from = "") => Replaces.Add(new(from, Update));
+
+    private string Replace(string text) => CommentText.Replace(text, Replaces.Select(p => (p.From, p.To.Trim())));
+
+    private int Rank(DeviceRow r) => RowOrder.Rank(Selected!.Template.Order, r.Entry.Key);
+
+    /// <summary>種類が変わった行を、その種類の見出しの下へ移す。入力が終わったときに呼ぶ。</summary>
+    public void Regroup()
+    {
+        if (_table != null) DeviceRow.Regroup(Rows, _table, Rank);
+    }
+
+    public void ApplySettings(AppSettings s)
+    {
+        Settings = s;
+        OnPropertyChanged(nameof(Settings));
+        Store.SaveSettings(s);
+        OnPropertyChanged(nameof(SeriesText));
+        Update();
+    }
+
+    private void Update()
+    {
+        if (Selected == null || _table == null) { Diagram = null; Listing = Problem = ""; IsReady = false; return; }
+        _table.Update(Settings.Series);
+        foreach (var r in Rows) r.Refresh();
+        foreach (var v in Values) v.Refresh();
+        var raw = InstructionList.Parse(Selected.Template.Body);
+        // 誤った値は図に入れず、変数のまま見せる
+        _completed = TemplateEngine.Apply(raw, new Dictionary<string, string>(), Settings.Series, _table.Devices)
+            .Select(l => l with { Note = Replace(l.Note) }).ToList();
+        Problem = _table.Rows.FirstOrDefault(r => r.Error.Length > 0) is { } bad ? $"{bad.Label}: {bad.Error}"
+            : !IsClip ? string.Join(" / ", TemplateEngine.FindProblems(Selected.Template.Body))
+            : _clip == null ? "保存された回路を読めません。もう一度登録してください。" : _clip.FindMismatch(raw) ?? "";
+        UpdateLabels();
+        UpdateAssigns(raw);
+        string Describe(LadderLine line) => DeviceRow.Describe(line, Rows);
+        Diagram = _clip?.CreateDiagram(raw, _completed, Describe) ?? LadderDiagram.Create(raw, _completed, Describe);
+        Listing = InstructionList.ToText(_completed);
+        IsReady = Problem.Length == 0;
+    }
+
+    /// <summary>割り付けの表を作り、実デバイスで出力するときは命令を置き換える。</summary>
+    private void UpdateAssigns(List<LadderLine> raw)
+    {
+        var assignment = _assignment!;
+        assignment.Update(raw, _completed, Labels.Select(r => r.Definition).ToList(),
+            _table!.Rows.Where(r => r.IsUsed && r.Error.Length == 0 && !r.IsLabel).Select(r => r.Device), Settings.Series);
+        CanUseDevices = assignment.Rows.Count > 0 || UseDevices;
+        if (assignment.Rows.Select(r => (r, r.StructName)).SequenceEqual(Assigns.Select(a => (a.Entry, a.Entry.StructName)))) foreach (var a in Assigns) a.Refresh();
+        else
+        {
+            Assigns.Clear();
+            foreach (var r in assignment.Rows) Assigns.Add(new(r, CommentOf, Update));
+        }
+        if (!UseDevices) return;
+        _completed = assignment.Apply(_completed);
+        if (Problem.Length == 0) Problem = assignment.Problem;
+        List<string> notes = [];
+        if (assignment.Instances.Count > 0)
+            notes.Add($"FBのインスタンス {string.Join("、", assignment.Instances)} は、デバイスに置き換えられないのでラベルのまま出力します。FBの中のラベルも変わりません。");
+        if (IsClip) notes.Add("GX Works3からコピーした回路の置き換えは、実物でまだ確かめていません。貼り付けた後に、デバイスになっているか確認してください。");
+        AssignNote = string.Join("\n", notes);
+    }
+
+    private string CommentOf(AssignEntry e) =>
+        Rows.FirstOrDefault(r => r.Entry.Key == e.Key)?.Comment is { Length: > 0 } c ? c : Replace(e.DefinitionComment);
+
+    /// <summary>GX Works3 のデバイスコメントに貼り付けるための、デバイスとコメント。</summary>
+    public List<string[]> DeviceComments() => Assigns.Where(a => a.Entry.Error.Length == 0).Select(a => (a.Device, a.Comment))
+        .Concat(Rows.Where(r => r.HasComment && !Label.IsLabel(r.Device)).Select(r => (r.Device, r.Comment)))
+        .Where(p => p.Comment.Length > 0 && TemplateEngine.IsCommentable(p.Device) && !Label.IsLabel(p.Device))
+        .DistinctBy(p => p.Device).Select(p => new[] { p.Device, p.Comment }).ToList();
+
+    private void UpdateLabels()
+    {
+        var t = Selected!.Template;
+        var used = _table!.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && Label.IsLabel(r.Variable.Default)).ToList();
+        var fbs = InstructionList.Parse(t.Body).Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).Distinct().ToList();
+        bool labels = t.UsesLabels == true, structs = t.UsesStructs == true, fb = t.UsesFbs == true;
+        HasLabels = UseDevices ? fb : labels || structs || fb;
+        LabelHeader = UseDevices ? "FB" : string.Join("・", TemplateTag.Of(t).Select(g => g.Text));
+        ShowsLabels = labels;
+
+        var rows = LabelTable.Resolve(t.Labels, used.Select(r => (r.Variable.Default, r.Error.Length > 0 ? r.Variable.Default : r.Device)).ToList());
+        foreach (var (source, result) in rows)
+        {
+            result.Name = Replace(result.Name);
+            var comment = used.FirstOrDefault(r => Label.BaseName(r.Variable.Default) == source.Name && Label.BaseName(r.Device) == result.Name && Label.BaseName(r.Device) == r.Device);
+            result.Comment = comment != null && Rows.FirstOrDefault(r => r.Entry == comment)?.Comment is { Length: > 0 } c ? c : Replace(result.Comment);
+        }
+        // 割付けを入力している途中で行を作り直さないよう、並びが同じなら中身だけを直す
+        if (Labels.Count == rows.Count && Labels.Zip(rows).All(p => p.First.DataType == p.Second.Result.DataType && p.First.Class == p.Second.Result.Class))
+            foreach (var (row, (_, result)) in Labels.Zip(rows))
+            {
+                (row.Definition.Name, row.Definition.Comment) = (result.Name, result.Comment);
+                row.Refresh();
+            }
+        else
+        {
+            var devices = Labels.GroupBy(r => r.Name).ToDictionary(g => g.Key, g => g.First().Device);
+            Labels.Clear();
+            foreach (var (_, result) in rows)
+            {
+                result.Device = devices.GetValueOrDefault(result.Name, result.Device);
+                Labels.Add(new(result, linked: true, use: true));
+            }
+        }
+
+        var instances = used.Where(r => r.FbType.Length > 0).Select(r => Label.BaseName(r.Device)).ToHashSet();
+        List<LabelRow> shown = Labels.Where(r => !UseDevices || instances.Contains(r.Name) || fbs.Contains(LabelTable.TypeName(r.DataType))).ToList();
+        if (!shown.SequenceEqual(ShownLabels)) ShownLabels = shown;
+
+        List<string> notes = [];
+        var known = t.Labels.Select(l => l.Name).ToHashSet();
+        if (labels && !UseDevices && used.Where(r => fb || r.FbType.Length == 0).Select(r => Label.BaseName(r.Variable.Default)).Where(n => !known.Contains(n)).Distinct().ToList() is { Count: > 0 } missing)
+            notes.Add("定義を登録していないラベル: " + string.Join("、", missing));
+        if (labels && !UseDevices && t.Labels.Where(l => l.DataType.Length == 0).Select(l => l.Name).ToList() is { Count: > 0 } blank)
+            notes.Add("データ型を登録していないラベル: " + string.Join("、", blank));
+        if (fb && fbs.Count > 0) notes.Add($"貼り付け先のプロジェクトに用意するFB: {string.Join("、", fbs)} (FBの中身は、このアプリでは渡せません)");
+        LabelNote = string.Join("\n", notes);
+
+        List<DefinitionCopy> copies = [];
+        void Add(string title, IEnumerable<LabelDefinition> labels, bool global)
+        {
+            if (labels.ToList() is { Count: > 0 } list) copies.Add(new(title, list, global));
+        }
+        Add("グローバルラベル", (labels ? shown : []).Select(r => r.Definition).Where(d => d.IsGlobal), true);
+        Add("ローカルラベル", (labels ? shown : []).Select(r => r.Definition).Where(d => !d.IsGlobal), false);
+        foreach (var s in structs && !UseDevices ? t.Structs : [])
+            Add("構造体 " + s.Name, s.Members.Select(m => { m = m.Copy(); m.Comment = Replace(m.Comment); return m; }), false);
+        if (!copies.Select(c => c.Title).SequenceEqual(DefinitionCopies.Select(c => c.Title))) DefinitionCopies = copies;
+        else foreach (var (old, now) in DefinitionCopies.Zip(copies)) (old.Labels, old.Global) = (now.Labels, now.Global);
+    }
+
+    /// <summary>ラベルと構造体の定義を、GX Works3 で取り込める CSV にして保存する。</summary>
+    public List<string> WriteDefinitions() => DefinitionCopies.Select(c =>
+        Store.WriteOutput($"{OutputName}_{c.Title}", LabelTable.BuildCsv(c.Labels, c.Global), DateTime.Now)).ToList();
+
+    public List<ClipFormat> BuildClip()
+    {
+        var comments = new Dictionary<string, string>();
+        foreach (var r in Rows.Where(r => r.HasComment).OrderBy(r => r.Comment.Length == 0)) comments.TryAdd(r.Device, r.Comment);
+        if (UseDevices) foreach (var a in Assigns.Where(a => a.Comment.Length > 0)) comments[a.Device] = a.Comment;
+        return _clip!.Build(_completed, Settings.Series, comments);
+    }
+
+    /// <summary>出力するファイルの名前。同じタイトルのテンプレートがほかにあれば、どちらかわかるように使うものを付ける。</summary>
+    private string OutputName => (Selected!.Template is var t && _all.Any(o => o != t && o.Name == t.Name) ? string.Join('_', t.Uses.Prepend(t.Name)) : t.Name)
+        + (UseDevices ? "_実デバイス" : "");
+
+    public string WriteCsv()
+    {
+        var name = Selected!.Template.Name;
+        return Store.WriteOutput(OutputName, GxWorks3Csv.Build(name, Settings.EffectiveModuleInfo, _completed), DateTime.Now);
+    }
+}

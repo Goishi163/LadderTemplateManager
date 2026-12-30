@@ -1,0 +1,8 @@
+bin/
+obj/
+publish/
+*.zip
+# 登録したテンプレートと、GX Works3からの記録やCSVは入れない
+*.ltpl
+gxw3_clipboard_*.txt
+*.csv

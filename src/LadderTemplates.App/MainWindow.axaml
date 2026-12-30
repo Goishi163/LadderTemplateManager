@@ -1,0 +1,159 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LadderTemplates.App" x:Class="LadderTemplates.App.MainWindow" x:DataType="app:MainViewModel"
+        Title="ラダーテンプレート管理" Width="1240" Height="860" MinWidth="900" MinHeight="560" Background="#F3F5F7">
+  <Grid ColumnDefinitions="350,*" Margin="12">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="0,0,12,0">
+      <TextBox Text="{Binding Search}" Watermark="テンプレートを検索" />
+      <Border Grid.Row="1" Classes="panel" Margin="0,8" ClipToBounds="True">
+        <TreeView Name="Tree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="app:ITreeNode">
+              <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+              <Setter Property="MinHeight" Value="32" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.DataTemplates>
+            <TreeDataTemplate DataType="app:CategoryNode" ItemsSource="{Binding Children}">
+              <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" Tapped="Category_Tapped">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Count}" Classes="label" VerticalAlignment="Center" />
+              </StackPanel>
+            </TreeDataTemplate>
+            <DataTemplate DataType="app:TemplateItem">
+              <DockPanel HorizontalAlignment="Left" ToolTip.Tip="{Binding Name}" Background="Transparent">
+                <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Tags}" VerticalAlignment="Center">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:TemplateTag">
+                      <Border Background="{Binding Background}" CornerRadius="3" Padding="4,1" Margin="4,0,0,0">
+                        <TextBlock Text="{Binding Text}" Foreground="{Binding Color}" FontSize="10.5" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </DockPanel>
+            </DataTemplate>
+          </TreeView.DataTemplates>
+        </TreeView>
+      </Border>
+      <StackPanel Grid.Row="2" Spacing="6">
+        <Button Content="新しいテンプレート" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="New_Click" />
+        <UniformGrid Columns="3">
+          <Button Content="編集" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding HasSelection}" Click="Edit_Click" />
+          <Button Content="複製" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="6,0" IsEnabled="{Binding HasSelection}" Click="Duplicate_Click" />
+          <Button Content="削除" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding HasSelection}" Click="Delete_Click" />
+        </UniformGrid>
+        <UniformGrid Columns="2">
+          <Button Content="エクスポート" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,3,0" IsEnabled="{Binding HasTemplates}" Click="Export_Click" />
+          <Button Content="インポート" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="3,0,0,0" Click="Import_Click" />
+        </UniformGrid>
+        <Button Content="設定" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Settings_Click" />
+        <TextBlock Text="{Binding SeriesText}" Classes="label" />
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding IsEmpty}">
+      <TextBlock Text="テンプレートがまだありません" Classes="heading" HorizontalAlignment="Center" />
+      <TextBlock Text="「新しいテンプレート」から登録するか、「インポート」でファイルを読み込んでください。" Foreground="#444" HorizontalAlignment="Center" />
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" HorizontalAlignment="Center" />
+    </StackPanel>
+
+    <Grid Grid.Column="1" RowDefinitions="Auto,1.2*,Auto,*,Auto" IsVisible="{Binding HasSelection}">
+      <StackPanel Spacing="2">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" IsVisible="{Binding CanUseDevices}">
+            <TextBlock Text="出力:" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <RadioButton Content="ラベルのまま" GroupName="Output" IsChecked="{Binding UseLabels}" />
+            <RadioButton Content="実デバイス" GroupName="Output" IsChecked="{Binding UseDevices}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Selected.Template.Name, FallbackValue=''}" Classes="heading" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <TextBlock Text="{Binding Selected.Template.Description, FallbackValue=''}" TextWrapping="Wrap" Foreground="#444" />
+      </StackPanel>
+
+      <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="10,8">
+        <Grid RowDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <TextBlock Text="文字置換" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <ItemsControl ItemsSource="{Binding Replaces}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="app:ReplaceRow">
+                <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                  <TextBox Text="{Binding From}" Width="80" MinHeight="28" Padding="8,3" AutomationProperties.Name="置換前" />
+                  <TextBlock Text="を" VerticalAlignment="Center" Margin="6,0" />
+                  <TextBox Text="{Binding To}" Width="120" MinHeight="28" Padding="8,3" Watermark="例: 動作" AutomationProperties.Name="置換後" />
+                  <TextBlock Text="に" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="追加" Padding="8,3" Click="AddReplace_Click" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="250,12,*">
+        <app:SheetGrid Title="変数の値" Compact="True" Grouped="False" Edited="Sheet_Edited" Rows="{Binding Values}" Series="{Binding Settings.Series}"
+                       Columns="変数,Label,70,r|値,Value,*,|種類,Kind,76,rx" />
+        <app:SheetGrid Grid.Column="2" Title="使用するデバイス" Edited="Sheet_Edited" Rows="{Binding Rows}" Series="{Binding Settings.Series}"
+                       Columns="変数,Label,110,r|デバイス,Device,130,|コメント,Comment,*,|状態,Status,170,rx" />
+        </Grid>
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Row="2" ResizeDirection="Rows" Height="10" Background="Transparent" />
+
+      <Border Grid.Row="3" Classes="panel" ClipToBounds="True">
+        <TabControl Name="Tabs" Padding="0">
+          <TabItem Header="ラダー" FontSize="14">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto">
+              <app:LadderView Diagram="{Binding Diagram}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="ニモニック" FontSize="14">
+            <TextBox Text="{Binding Listing, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" BorderThickness="0"
+                     FontFamily="{StaticResource CodeFont}" />
+          </TabItem>
+          <TabItem Name="AssignTab" Header="実デバイスの割り付け" FontSize="14" IsVisible="{Binding UseDevices}">
+            <Grid RowDefinitions="Auto,*" Margin="10,4,10,8">
+              <TextBlock Text="{Binding AssignNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
+                         IsVisible="{Binding AssignNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <app:SheetGrid Grid.Row="1" Title="割り付け" Guide="先頭に番号を入れると、続きは定義の順に自動で決まります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
+                             Columns="ラベル,Name,170,r|デバイス,Device,120,|データ型,DataType,150,r|コメント,Comment,*,r|状態,Status,250,rx" />
+              <Button Grid.Row="1" Content="デバイスコメントをコピー" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Top" Click="CopyDeviceComments_Click" />
+            </Grid>
+          </TabItem>
+          <TabItem Header="{Binding LabelHeader}" FontSize="14" IsVisible="{Binding HasLabels}">
+            <Grid RowDefinitions="Auto,Auto,*" Margin="10,4,10,8">
+              <WrapPanel Orientation="Horizontal">
+                <ItemsControl ItemsSource="{Binding DefinitionCopies}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:DefinitionCopy">
+                      <Button Content="{Binding ButtonText}" Padding="8,3" Margin="0,0,8,4" Click="CopyDefinition_Click" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="CSVに保存" Padding="8,3" Margin="0,0,8,4" IsVisible="{Binding HasDefinitions}" Click="WriteDefinitions_Click" />
+              </WrapPanel>
+              <TextBlock Grid.Row="1" Text="{Binding LabelNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
+                         IsVisible="{Binding LabelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <app:SheetGrid Grid.Row="2" IsVisible="{Binding ShowsLabels}" ShowButtons="False" Grouped="False" Rows="{Binding ShownLabels}" Series="{Binding Settings.Series}"
+                             Columns="ラベル名,Name,170,r|データ型,DataType,170,r|クラス,Class,130,r|割付け(デバイス/ラベル),Device,175,|初期値,Initial,80,r|定数,Constant,70,r|コメント,Comment,*,r" />
+            </Grid>
+          </TabItem>
+        </TabControl>
+      </Border>
+
+      <StackPanel Grid.Row="4" Margin="0,10,0,0" Spacing="6">
+        <TextBlock Text="{Binding Problem}" Classes="error" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="GX Works3へコピー" Classes="accent" IsVisible="{Binding IsClip}" IsEnabled="{Binding IsReady}" Click="CopyClip_Click" />
+          <Button Content="CSVを作成" Classes="accent" IsVisible="{Binding IsText}" IsEnabled="{Binding IsReady}" Click="CopyForGx_Click" />
+          <Button Content="ニモニックをコピー" IsEnabled="{Binding IsReady}" Click="CopyListing_Click" />
+          <Button Content="出力フォルダを開く" Click="OpenFolder_Click" />
+        </StackPanel>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

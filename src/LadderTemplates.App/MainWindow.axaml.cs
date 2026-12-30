@@ -1,0 +1,167 @@
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using LadderTemplates.Core;
+
+namespace LadderTemplates.App;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel vm)
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(vm.UseDevices) && vm.UseDevices) Tabs.SelectedItem = AssignTab;
+                    else if (Tabs.SelectedItem is TabItem { IsVisible: false }) Tabs.SelectedIndex = 0;
+                };
+        };
+    }
+
+    private MainViewModel Vm => (MainViewModel)DataContext!;
+
+    /// <summary>ファイル操作などの失敗でアプリを落とさず、画面に出す。</summary>
+    private async Task Guard(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) { await Dialogs.Message(this, "エラー", e.Message); }
+    }
+
+    private async void CopyClip_Click(object? sender, RoutedEventArgs e) => await Guard(() =>
+    {
+        GxClipboard.Write(this, Vm.BuildClip());
+        Vm.Status = "コピーしました。GX Works3のラダーエディタで、貼り付ける場所を選んでCtrl+Vを押してください。";
+        return Task.CompletedTask;
+    });
+
+    private async void CopyForGx_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var path = Vm.WriteCsv();
+        await Clipboard!.SetTextAsync(path);
+        Vm.Status = $"作成したファイルの場所をコピーしました: {path}";
+        await new ImportGuideWindow(path).ShowDialog(this);
+    });
+
+    private async void CopyListing_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await Clipboard!.SetTextAsync(Vm.Listing);
+        Vm.Status = "ニモニックを文字としてコピーしました。";
+    });
+
+    private async void CopyDeviceComments_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var rows = Vm.DeviceComments();
+        if (rows.Count == 0) { Vm.Status = "コピーするコメントがありません。"; return; }
+        await Clipboard!.SetTextAsync(CommentTable.ToExcel(rows));
+        Vm.Status = $"{rows.Count}件の「デバイス、コメント」をコピーしました。";
+    });
+
+    private void AddReplace_Click(object? sender, RoutedEventArgs e) => Vm.AddReplace();
+
+    /// <summary>分類は、名前を押しても開閉する。</summary>
+    private void Category_Tapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is CategoryNode n) n.IsExpanded = !n.IsExpanded;
+    }
+
+    private async void CopyDefinition_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if ((sender as Control)?.DataContext is not DefinitionCopy d) return;
+        await Clipboard!.SetTextAsync(CommentTable.ToExcel(LabelTable.ToRows(d.Labels, d.Global)));
+        Vm.Status = $"{d.Title}を{d.Labels.Count}行コピーしました。GX Works3の{(d.Global ? "グローバルラベル" : d.Title.StartsWith("構造体") ? "構造体" : "ローカルラベル")}の画面で、"
+            + "列を「ラベル名、データ型、クラス、" + (d.Global ? "割付け、" : "") + "初期値、定数、コメント」の順にして、空の行のラベル名を選んでCtrl+Vを押してください。";
+    });
+
+    private async void WriteDefinitions_Click(object? sender, RoutedEventArgs e) => await Guard(() =>
+    {
+        var files = Vm.WriteDefinitions();
+        Vm.Status = files.Count == 0 ? "保存する定義がありません。" : $"{files.Count}個のCSVを出力フォルダに保存しました。GX Works3の各画面で[編集]→[ファイルのインポート]から取り込めます。";
+        return Task.CompletedTask;
+    });
+
+    private void Sheet_Edited() => Vm.Regroup();
+
+    private async void OpenFolder_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+        await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(Vm.Store.OutputFolder)));
+
+    private async void New_Click(object? sender, RoutedEventArgs e) => await Edit(new LadderTemplate { Category = Vm.CurrentCategory });
+
+    private async void Edit_Click(object? sender, RoutedEventArgs e) => await Edit(Vm.Selected!.Template);
+
+    private async void Duplicate_Click(object? sender, RoutedEventArgs e)
+    {
+        var copy = Vm.Selected!.Template.Copy(Guid.NewGuid().ToString("N"));
+        copy.Name += " のコピー";
+        await Edit(copy);
+    }
+
+    private Task Edit(LadderTemplate template) => Guard(async () =>
+    {
+        var vm = new EditViewModel(template, Vm.Settings) { Categories = Vm.Categories };
+        if (await new EditWindow { DataContext = vm }.ShowDialog<LadderTemplate?>(this) is not { } saved) return;
+        Vm.Store.Save(saved);
+        // 取り込んだCSVの機種情報は、利用者のプロジェクトと同じなので次の出力から使う
+        if (vm.ImportedModuleInfo.Length > 0 && Vm.Settings.ModuleInfo.Length == 0)
+            Vm.ApplySettings(new() { Series = Vm.Settings.Series, ModuleInfo = vm.ImportedModuleInfo, Collapsed = Vm.Settings.Collapsed });
+        Vm.Search = "";
+        Vm.Reload(saved.Id);
+        Vm.Status = $"「{saved.FullName}」を保存しました。";
+    });
+
+    private async void Delete_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var t = Vm.Selected!.Template;
+        if (!await Dialogs.Confirm(this, "テンプレートの削除", $"「{t.FullName}」を削除します。元に戻せません。", "削除する")) return;
+        Vm.Store.Delete(t);
+        Vm.Reload(null);
+    });
+
+    private static FilePickerFileType FileType => new("ラダーテンプレート") { Patterns = ["*" + TemplateExchange.Extension] };
+
+    private async void Export_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var rows = Vm.Templates.Select(t => new TransferRow(t, "", [TransferRow.Write, TransferRow.DontWrite])).ToList();
+        if (!await new TransferWindow("テンプレートのエクスポート", "テンプレートを1つのファイルにまとめます。変数、コメント、ステートメントも入ります。",
+            "ファイルに保存", rows, "まとめて変える:", rows).ShowDialog<bool>(this)) return;
+        var file = await StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = "テンプレートのエクスポート", SuggestedFileName = $"ラダーテンプレート_{DateTime.Now:yyyyMMdd}{TemplateExchange.Extension}",
+            DefaultExtension = TemplateExchange.Extension[1..], FileTypeChoices = [FileType], ShowOverwritePrompt = true,
+        });
+        if (file == null) return;
+        var chosen = rows.Where(r => r.Choice == TransferRow.Write).Select(r => r.Template).ToList();
+        var data = TemplateExchange.Export(chosen, Vm.Settings.Series);
+        await using (var s = await file.OpenWriteAsync())
+        {
+            s.SetLength(0); // 前のファイルの方が長いと、後ろに古い内容が残るため
+            await s.WriteAsync(data);
+        }
+        Vm.Status = $"{chosen.Count}件のテンプレートを保存しました: {file.Name}";
+    });
+
+    private async void Import_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "テンプレートのインポート", FileTypeFilter = [FileType] });
+        if (files.Count == 0) return;
+        using var m = new MemoryStream();
+        await using (var s = await files[0].OpenReadAsync()) await s.CopyToAsync(m);
+        var (items, series) = Vm.ReadImport(m.ToArray());
+        if (items.Count == 0) { await Dialogs.Message(this, "インポート", "ファイルにテンプレートが入っていません。"); return; }
+        var rows = items.Select(TransferRow.ForImport).ToList();
+        var guide = "読み込むテンプレートを確認してください。今あるテンプレートは、「上書きする」を選んだものだけが置き換わります。";
+        if (series != Vm.Settings.Series)
+            guide += $"\n注意: このファイルは{(series == PlcSeries.IqF ? "iQ-F (X/Yは8進数)" : "iQ-R (X/Yは16進数)")}の設定で作られています。今の設定と違うので、X/Yの番号を確認してください。";
+        if (!await new TransferWindow("テンプレートのインポート", guide, "読み込む", rows,
+            "内容が違うものをまとめて変える:", rows.Where((_, i) => items[i].State == ImportState.Conflict).ToList()).ShowDialog<bool>(this)) return;
+        Vm.Import(rows);
+    });
+
+    private async void Settings_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (await new SettingsWindow(Vm.Settings, Vm.Store).ShowDialog<AppSettings?>(this) is { } s) { s.Collapsed = Vm.Settings.Collapsed; Vm.ApplySettings(s); }
+    });
+}

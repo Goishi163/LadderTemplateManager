@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LadderTemplates.App" x:Class="LadderTemplates.App.TransferWindow"
+        Width="760" Height="560" MinWidth="560" MinHeight="360" WindowStartupLocation="CenterOwner" Background="#F3F5F7">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16">
+    <TextBlock Name="Guide" TextWrapping="Wrap" Margin="0,0,0,8" />
+    <StackPanel Name="AllPanel" Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,2,0,8">
+      <TextBlock Name="AllLabel" VerticalAlignment="Center" />
+      <ItemsControl Name="AllButtons">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </StackPanel>
+    <Border Grid.Row="2" Classes="panel" ClipToBounds="True">
+      <ScrollViewer>
+        <ItemsControl Name="List">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="app:TransferRow">
+              <Border BorderBrush="#E3E6EA" BorderThickness="0,0,0,1" Padding="12,6">
+                <Grid ColumnDefinitions="*,150,170">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Category}" Classes="label" />
+                    <DockPanel HorizontalAlignment="Left">
+                <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Tags}" VerticalAlignment="Center">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="app:TemplateTag">
+                          <Border Background="{Binding Background}" CornerRadius="3" Padding="4,1" Margin="4,0,0,0">
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Color}" FontSize="10.5" />
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </DockPanel>
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding State}" VerticalAlignment="Center" FontSize="13" />
+                  <ComboBox Grid.Column="2" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="{Binding Template.FullName}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Name="Ok" Classes="accent" Click="Ok_Click" />
+      <Button Content="キャンセル" IsCancel="True" Click="Cancel_Click" />
+    </StackPanel>
+  </Grid>
+</Window>

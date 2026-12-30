@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LadderTemplates.App.SettingsWindow" Title="設定" Width="600" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Text="PLCの機種" FontWeight="SemiBold" />
+    <RadioButton Name="IqF" GroupName="s" Content="MELSEC iQ-F (FX5) … X/Yは8進数" />
+    <RadioButton Name="IqR" GroupName="s" Content="MELSEC iQ-R … X/Yは16進数" />
+    <TextBlock Text="CSVに書く機種情報" FontWeight="SemiBold" Margin="0,8,0,0" />
+    <TextBox Name="ModuleInfo" />
+    <TextBlock Classes="label" TextWrapping="Wrap"
+               Text="空欄なら代表的な値を使います。GX Works3からエクスポートしたCSVをテンプレートに取り込むと、そのCSVと同じ値が自動で入ります。" />
+    <TextBlock Text="テンプレートの保存場所" FontWeight="SemiBold" Margin="0,8,0,0" />
+    <TextBox Name="Folder" IsReadOnly="True" />
+    <Separator Margin="0,8" />
+    <TextBlock Text="貼り付けがうまくいかないとき" FontWeight="SemiBold" />
+    <TextBlock Classes="label" TextWrapping="Wrap"
+               Text="GX Works3で回路をコピーした直後に押すと、原因を調べるための記録をファイルに保存します。ほかのアプリのデータは入りません。" />
+    <Button Name="Probe" Content="記録を保存" Click="Probe_Click" />
+    <TextBlock Name="ProbeResult" TextWrapping="Wrap" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button Content="保存" Classes="accent" IsDefault="True" Click="Save_Click" />
+      <Button Content="キャンセル" IsCancel="True" Click="Cancel_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

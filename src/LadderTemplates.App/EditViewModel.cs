@@ -1,0 +1,537 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using LadderTemplates.Core;
+
+namespace LadderTemplates.App;
+
+public partial class EditViewModel : ObservableObject
+{
+    private readonly string _id;
+    private readonly AppSettings _settings;
+    // 本文から一時的に消えた変数の初期値を覚えておく (書き直し中に失わないため)
+    private readonly Dictionary<string, TemplateVariable> _known = [];
+
+    [ObservableProperty] private string _name;
+    [ObservableProperty] private string _category;
+    [ObservableProperty] private string _description;
+    [ObservableProperty] private string _body;
+    [ObservableProperty] private bool _includeConstants;
+    [ObservableProperty] private bool _group = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SourceText), nameof(IsClip), nameof(DiagramNote))] private List<ClipFormat>? _clip;
+    private ClipLadder? _ladder;
+    public bool IsClip => Clip != null;
+    public string SourceText => Clip != null ? "GX Works3からコピーした回路(直接貼り付けできます)" : "ニモニックで書いた回路(CSVで取り込みます)";
+    [ObservableProperty] private string _message = "";
+    [ObservableProperty] private LadderDiagram? _diagram;
+    public ObservableCollection<DeviceRow> Rows { get; } = [];
+    /// <summary>これまでに使った分類。入力の候補に出す。</summary>
+    public List<string> Categories { get; init; } = [];
+
+    // チェックした種類だけ、定義のタブを出す。外しても、登録した定義は消さない
+    [ObservableProperty] private bool _usesLabels, _usesStructs, _usesFbs;
+    [ObservableProperty] private string _usesMessage = "";
+    partial void OnUsesLabelsChanged(bool value) => ShowUses();
+    partial void OnUsesStructsChanged(bool value) => ShowUses();
+    partial void OnUsesFbsChanged(bool value) => ShowUses();
+    [ObservableProperty] private List<FbRow> _fbs = [];
+
+    // ラベルと構造体の定義
+    public ObservableCollection<LabelRow> Labels { get; } = [];
+    public ObservableCollection<StructItem> Structs { get; } = [];
+    public ObservableCollection<LabelRow> Members { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStruct))] private StructItem? _selectedStruct;
+    [ObservableProperty] private string _labelMessage = "";
+    public bool HasStruct => SelectedStruct != null;
+    private readonly List<LabelDefinition> _labels = [];
+    // 回路で使っているラベルのうち、まだ定義がないので仮に作った行
+    private readonly HashSet<LabelDefinition> _auto = [];
+
+    public PlcSeries Series => _settings.Series;
+    // 書き方が変わっても (X0 を X(n) にしたときなど) コメントを失わないよう、書き方とデバイスの両方で覚えておく
+    private readonly Dictionary<string, string> _commentByKey = [], _commentByDevice = [];
+    private DeviceTable _table = new(new());
+    // 並べ替えた順番。書き方が変わっても並びを保つよう、デバイスも覚えておく。並べ替えていなければ空
+    private List<(string Key, string Device)> _order = [];
+    public string ImportedModuleInfo { get; private set; } = "";
+    public string Title { get; }
+
+    public EditViewModel(LadderTemplate t, AppSettings settings)
+    {
+        _id = t.Id;
+        _settings = settings;
+        (_name, _category, _description, _body) = (t.Name, t.Category, t.Description, t.Body);
+        _clip = t.Clip;
+        try { if (_clip != null) _ladder = new(_clip); }
+        catch (LadderFormatException) { _clip = null; }
+        Title = t.Name.Length > 0 ? "テンプレートの編集" : "新しいテンプレート";
+        foreach (var v in t.Variables) _known[v.Name] = Copy(v);
+        foreach (var (key, comment) in t.Comments) _commentByKey[key] = comment;
+        _order = t.Order.Select(k => (k, "")).ToList();
+        t = t.Copy(t.Id);
+        t.InferUses();
+        (_usesLabels, _usesStructs, _usesFbs) = (t.UsesLabels == true, t.UsesStructs == true, t.UsesFbs == true);
+        _labels.AddRange(t.Labels.Select(l => l.Copy()));
+        foreach (var s in t.Structs) Structs.Add(new(s.Copy()));
+        SelectedStruct = Structs.FirstOrDefault();
+        Refresh();
+    }
+
+    partial void OnBodyChanged(string value) => Refresh();
+
+    private static TemplateVariable Copy(TemplateVariable v) => new() { Name = v.Name, Comment = v.Comment, Default = v.Default };
+
+    private TemplateVariable Known(string name)
+    {
+        if (!_known.TryGetValue(name, out var v)) _known[name] = v = new() { Name = name };
+        return v;
+    }
+
+    /// <summary>本文から表を作り直す。</summary>
+    private void Refresh()
+    {
+        RememberComments();
+        RememberOrder();
+        _table = new(new() { Body = Body, Variables = TemplateEngine.FindVariables(Body).Select(Known).ToList() });
+        _table.Update(Series);
+        var rows = DeviceRow.Sorted(_table.Rows.Select(e => new DeviceRow(e,
+            _commentByKey.GetValueOrDefault(e.Key) ?? _commentByDevice.GetValueOrDefault(e.Device) ?? "", c => c, Update, isTemplate: true)), Rank);
+        Rows.Clear();
+        foreach (var r in rows) Rows.Add(r);
+        ShowLabels();
+        RememberComments();
+        RememberOrder();
+        Draw();
+        Message = Body.Trim().Length == 0 ? "" : string.Join(" / ", FindProblems());
+    }
+
+    // ラダー図の上で入力中のステートメント
+    private int _editing = -1;
+    private string _editText = "";
+    public bool IsEditingStatement => _editing >= 0;
+    public string DiagramNote => IsClip
+        ? "GX Works3からコピーした回路には、まだステートメントを入力できません。実際のデータで形を確かめてから対応します。"
+        : "回路をダブルクリックすると、上に行間ステートメントを入力できます。Enterで確定、Shift+Enterで行を追加、Escで取り消します。";
+
+    /// <summary>回路のステートメントの入力を始め、いまの文字を返す。入力できなければ null。</summary>
+    public string? StartStatement(int circuit)
+    {
+        var circuits = Circuit.Split(InstructionList.Parse(Body));
+        if (_ladder != null || circuit < 0 || circuit >= circuits.Count) return null;
+        _editing = circuit;
+        PreviewStatement(string.Join("\n", circuits[circuit].Statements));
+        return _editText;
+    }
+
+    /// <summary>入力中の行の数だけ、回路の上に場所を空ける。</summary>
+    public void PreviewStatement(string text)
+    {
+        if (!IsEditingStatement) return;
+        _editText = text;
+        Draw();
+    }
+
+    public void EndStatement(bool commit)
+    {
+        if (!IsEditingStatement) return;
+        var lines = InstructionList.Parse(Body);
+        var body = InstructionList.ToText(Circuit.SetStatements(lines, _editing, _editText.Split('\n')));
+        _editing = -1;
+        if (commit && body != InstructionList.ToText(lines)) Body = body;
+        else Draw();
+    }
+
+    private int Rank(DeviceRow r)
+    {
+        var i = _order.FindIndex(o => o.Key == r.Entry.Key);
+        if (i < 0 && r.Device.Length > 0) i = _order.FindIndex(o => o.Device == r.Device);
+        return i < 0 ? int.MaxValue : i;
+    }
+
+    /// <summary>並べ替えてあれば、いまの表の順番を覚える。回路から一時的に消えた行の場所も残す。</summary>
+    private void RememberOrder()
+    {
+        if (_order.Count == 0 || Rows.Count == 0) return;
+        var now = Rows.Select(r => (r.Entry.Key, r.Device)).ToList();
+        for (var i = 0; i < _order.Count; i++)
+        {
+            var o = _order[i];
+            if (now.Any(n => n.Key == o.Key || o.Device.Length > 0 && n.Device == o.Device)) continue;
+            // 前にあった行のすぐ後ろへ入れる
+            var before = _order.Take(i).Select(p => now.FindIndex(n => n.Key == p.Key)).DefaultIfEmpty(-1).Last();
+            now.Insert(before + 1, o);
+        }
+        _order = now;
+    }
+
+    /// <summary>デバイスの表を並べ替えた。</summary>
+    public void ReorderRows(List<ISheetRow> rows)
+    {
+        SetOrder(Rows, rows.Cast<DeviceRow>().ToList());
+        if (_order.Count == 0) _order = Rows.Select(r => (r.Entry.Key, r.Device)).ToList();
+        else RememberOrder();
+    }
+
+    public void ReorderLabels(List<ISheetRow> rows)
+    {
+        SetOrder(Labels, rows.Cast<LabelRow>().ToList());
+        _labels.Clear();
+        _labels.AddRange(Labels.Select(r => r.Definition));
+    }
+
+    /// <summary>構造体のメンバを並べ替えた。GX Works3 に渡す定義の順番も変わる。</summary>
+    public void ReorderMembers(List<ISheetRow> rows)
+    {
+        if (SelectedStruct is not { } s) return;
+        SetOrder(Members, rows.Cast<LabelRow>().ToList());
+        s.Definition.Members.Clear();
+        s.Definition.Members.AddRange(Members.Select(r => r.Definition));
+    }
+
+    private static void SetOrder<T>(ObservableCollection<T> rows, List<T> order)
+    {
+        rows.Clear();
+        foreach (var r in order) rows.Add(r);
+    }
+
+    private void RememberComments()
+    {
+        foreach (var r in Rows)
+            if (r.Source.Length > 0 || _commentByKey.ContainsKey(r.Entry.Key))
+            {
+                _commentByKey[r.Entry.Key] = r.Source;
+                if (r.Device.Length > 0) _commentByDevice[r.Device] = r.Source;
+            }
+    }
+
+    /// <summary>表の番号かコメントが変わった。</summary>
+    private void Update()
+    {
+        _table.Update(Series);
+        foreach (var r in Rows) r.Refresh();
+        // ラベルのコメントは、デバイスの表とラベルの表のどちらで変えても同じになる
+        foreach (var (row, label) in LinkedRows())
+            if (label.Comment != row.Source) { label.Comment = row.Source; Labels.FirstOrDefault(l => l.Definition == label)?.Refresh(); }
+        Draw();
+    }
+
+    private List<DeviceEntry> UsedLabels() => _table.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && Label.IsLabel(r.Variable.Default)).ToList();
+
+    /// <summary>デバイスの表の行と、同じラベルの定義。配列の番号が付いた行 (Data[0]) は、ラベル全体のコメントではないので除く。</summary>
+    private List<(DeviceRow Row, LabelDefinition Label)> LinkedRows() =>
+        (from e in UsedLabels()
+         let row = Rows.FirstOrDefault(r => r.Entry == e)
+         let label = _labels.FirstOrDefault(l => l.Name == e.Variable.Default)
+         where row != null && label != null
+         select (row, label)).ToList();
+
+    /// <summary>回路で使っているラベルの行をそろえ、空いているコメントを定義から入れる。</summary>
+    private void ShowLabels()
+    {
+        var used = UsedLabels();
+        var lines = InstructionList.Parse(Body);
+        var names = used.Select(e => Label.BaseName(e.Variable.Default)).Distinct().ToList();
+        _labels.RemoveAll(l => _auto.Contains(l) && !names.Contains(l.Name));
+        foreach (var e in used)
+        {
+            var name = Label.BaseName(e.Variable.Default);
+            var label = _labels.FirstOrDefault(l => l.Name == name);
+            if (label == null)
+            {
+                _labels.Add(label = new() { Name = name, Class = _labels.FirstOrDefault(l => !_auto.Contains(l) && l.Class.Length > 0)?.Class ?? "VAR_GLOBAL" });
+                _auto.Add(label);
+            }
+            if (label.DataType.Length == 0) label.DataType = LabelTable.GuessType(lines, e.Variable.Name, e.Variable.Default, Structs.Select(s => s.Definition).ToList());
+        }
+        foreach (var (row, label) in LinkedRows())
+            if (row.Source.Length == 0 && label.Comment.Length > 0) row.Comment = label.Comment;
+            else if (row.Source.Length > 0) label.Comment = row.Source;
+        // 構造体のメンバのコメントは、構造体の定義から入れる
+        foreach (var row in Rows.Where(r => r.Entry.BitOf is { IsLabel: true } && r.Source.Length == 0))
+        {
+            var label = _labels.FirstOrDefault(l => l.Name == Label.BaseName(row.Entry.BitOf!.Variable.Default));
+            var type = Structs.FirstOrDefault(s => label != null && s.Name == LabelTable.TypeName(label.DataType));
+            if (type != null && row.Device.Length > row.Entry.BitOf!.Device.Length
+                && type.Definition.Members.FirstOrDefault(m => m.Name == row.Device[(row.Entry.BitOf.Device.Length + 1)..]) is { Comment.Length: > 0 } member) row.Comment = member.Comment;
+        }
+        if (Labels.Select(r => r.Definition).SequenceEqual(_labels)) foreach (var r in Labels) r.Refresh();
+        else
+        {
+            Labels.Clear();
+            foreach (var l in _labels) Labels.Add(new(l, linked: names.Contains(l.Name)));
+        }
+        var fbs = lines.Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).ToHashSet();
+        var unknown = _labels.Concat(Structs.SelectMany(s => s.Definition.Members)).Select(l => LabelTable.TypeName(l.DataType))
+            .Where(n => n.Length > 0 && !LabelTable.IsBasicType(n) && !fbs.Contains(n) && Structs.All(s => s.Name != n)).Distinct().ToList();
+        List<string> notes = [];
+        if (_labels.Any(l => l.DataType.Length == 0)) notes.Add("データ型が空のラベルがあります。");
+        if (unknown.Count > 0) notes.Add($"定義のない型: {string.Join("、", unknown)} (構造体なら「構造体」のタブで登録できます)");
+        LabelMessage = string.Join(" ", notes);
+        ShowUses();
+    }
+
+    private (bool Labels, bool Structs, bool Fbs) FindUses() => LabelTable.FindUses(Body, TemplateEngine.FindVariables(Body).Select(Known));
+
+    private void ShowUses()
+    {
+        var lines = InstructionList.Parse(Body);
+        Fbs = LabelTable.FindFbs(lines).Select(f => new FbRow(f.Type, DeviceNameOf(f.Instance), f.Inputs, f.Outputs)).ToList();
+        var uses = FindUses();
+        List<string> hidden = [], kept = [];
+        if (!UsesLabels) { if (uses.Labels) hidden.Add("ラベル"); if (_labels.Any(l => !_auto.Contains(l))) kept.Add("ラベル"); }
+        if (!UsesStructs) { if (uses.Structs) hidden.Add("構造体"); if (Structs.Count > 0) kept.Add("構造体"); }
+        if (!UsesFbs && uses.Fbs) hidden.Add("FB");
+        List<string> notes = [];
+        if (hidden.Count > 0) notes.Add($"この回路は{string.Join("、", hidden)}を使っていますが、チェックが付いていません。");
+        if (kept.Count > 0) notes.Add($"登録済みの{string.Join("、", kept)}の定義は残っています。チェックを付けると、また使えます。");
+        UsesMessage = string.Join(" ", notes);
+    }
+
+    private string DeviceNameOf(string key) => _table.Rows.FirstOrDefault(r => r.Key == key)?.Device ?? key;
+
+    /// <summary>貼り付けたか取り込んだ回路が使っている種類に、チェックを付ける。付いているチェックは外さない。</summary>
+    private void CheckUses()
+    {
+        var uses = FindUses();
+        (UsesLabels, UsesStructs, UsesFbs) = (UsesLabels || uses.Labels, UsesStructs || uses.Structs, UsesFbs || uses.Fbs);
+    }
+
+    /// <summary>ラベルか構造体の表の書き換えが終わった。</summary>
+    public void LabelsEdited()
+    {
+        foreach (var l in _labels.Where(l => l.DataType.Length > 0 || l.Device.Length > 0)) _auto.Remove(l);
+        foreach (var (row, label) in LinkedRows()) row.Comment = label.Comment;
+        ShowLabels();
+        Draw();
+    }
+
+    /// <summary>GX Works3 のラベルエディタや Excel からコピーした表。1列だけなら null を返し、選んだセルへ貼り付ける。</summary>
+    public string? PasteLabels(string text) => LabelTable.LooksLikeTable(text) ? MergeLabels(LabelTable.Parse(text)) : null;
+
+    public string MergeLabels(List<LabelDefinition> added)
+    {
+        LabelTable.Merge(_labels, added);
+        _auto.RemoveWhere(l => !_labels.Contains(l));
+        // 貼り付けたコメントを優先する
+        foreach (var (row, label) in LinkedRows()) if (label.Comment.Length > 0) row.Comment = label.Comment;
+        ShowLabels();
+        Draw();
+        return $"{added.Count}行のラベルを登録しました。";
+    }
+
+    public void AddLabel()
+    {
+        _labels.Add(new() { Name = UniqueName("Label", _labels), Class = _labels.LastOrDefault()?.Class ?? "VAR_GLOBAL" });
+        ShowLabels();
+    }
+
+    public void DeleteLabels(IEnumerable<ISheetRow> rows)
+    {
+        foreach (var r in rows.Cast<LabelRow>()) _labels.Remove(r.Definition);
+        ShowLabels();
+    }
+
+    private static string UniqueName(string name, IEnumerable<LabelDefinition> labels)
+    {
+        for (var i = 1; ; i++) if (labels.All(l => l.Name != name + i)) return name + i;
+    }
+
+    partial void OnSelectedStructChanged(StructItem? value) => ShowMembers();
+
+    private void ShowMembers()
+    {
+        Members.Clear();
+        foreach (var m in SelectedStruct?.Definition.Members ?? []) Members.Add(new(m, linked: false));
+    }
+
+    /// <summary>構造体を足す。ラベルのデータ型にあって定義のない名前があれば、その名前にする。</summary>
+    public void AddStruct()
+    {
+        var fbs = InstructionList.Parse(Body).Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).ToHashSet();
+        var name = _labels.Concat(Structs.SelectMany(s => s.Definition.Members)).Select(l => LabelTable.TypeName(l.DataType))
+            .FirstOrDefault(n => n.Length > 0 && !LabelTable.IsBasicType(n) && !fbs.Contains(n) && Structs.All(s => s.Name != n));
+        for (var i = 1; name == null; i++) if (Structs.All(s => s.Name != "STRUCT" + i)) name = "STRUCT" + i;
+        Structs.Add(new(new() { Name = name }));
+        SelectedStruct = Structs[^1];
+        ShowLabels();
+    }
+
+    public void DeleteStruct()
+    {
+        if (SelectedStruct is not { } s) return;
+        Structs.Remove(s);
+        SelectedStruct = Structs.FirstOrDefault();
+        ShowLabels();
+    }
+
+    public string? PasteMembers(string text) => LabelTable.LooksLikeTable(text) ? MergeMembers(LabelTable.Parse(text)) : null;
+
+    public string MergeMembers(List<LabelDefinition> added)
+    {
+        if (SelectedStruct == null) AddStruct();
+        LabelTable.Merge(SelectedStruct!.Definition.Members, added);
+        ShowMembers();
+        LabelsEdited();
+        return $"{SelectedStruct.Name} に {added.Count}行のメンバを登録しました。";
+    }
+
+    public void AddMember()
+    {
+        if (SelectedStruct == null) AddStruct();
+        SelectedStruct!.Definition.Members.Add(new() { Name = UniqueName("Member", SelectedStruct.Definition.Members) });
+        ShowMembers();
+    }
+
+    public void DeleteMembers(IEnumerable<ISheetRow> rows)
+    {
+        foreach (var r in rows.Cast<LabelRow>()) SelectedStruct?.Definition.Members.Remove(r.Definition);
+        ShowMembers();
+    }
+
+    /// <summary>保存しないで閉じるときに、変わったかを調べるための文字。</summary>
+    public string DefinitionText => string.Join(',', _order.Select(o => o.Key)) + $"{UsesLabels} {UsesStructs} {UsesFbs}\n" + string.Join('\n', _labels.Concat(Structs.SelectMany(s => s.Definition.Members.Prepend(new() { Name = s.Name })))
+        .SelectMany(l => new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment }));
+
+    private void Draw()
+    {
+        var lines = InstructionList.Parse(Body);
+        if (IsEditingStatement) lines = Circuit.SetStatements(lines, _editing, _editText.Split('\n'), keepBlank: true);
+        string Describe(LadderLine line) => DeviceRow.Describe(line, Rows);
+        Diagram = _ladder?.CreateDiagram(lines, lines, Describe) ?? LadderDiagram.Create(lines, lines, Describe);
+    }
+
+    /// <summary>
+    /// 表の書き換えを本文と初期値に反映する。セルの入力や貼り付けが終わったときに呼ぶ。
+    /// 自動の番号 (M(n+1)) を別の番号にした行は、新しい変数に分ける。
+    /// </summary>
+    public string? ApplyEdits()
+    {
+        RememberComments();
+        var body = Body;
+        var names = TemplateEngine.FindVariables(Body).Concat(_known.Keys).ToHashSet();
+        var errors = new List<string>();
+
+        void Move(string from, string to)
+        {
+            body = TemplateEngine.ReplaceKey(body, from, to);
+            _order = _order.Select(o => o.Key == from || o.Key.StartsWith(from + ".") ? (to + o.Key[from.Length..], o.Device) : o).ToList();
+            foreach (var (key, comment) in _commentByKey.ToList())
+                if (key == from || key.StartsWith(from + ".")) _commentByKey[to + key[from.Length..]] = comment;
+        }
+
+        foreach (var e in _table.Rows.Where(e => e.BitOf == null && e.Typed != null))
+        {
+            var blank = e.IsMaster && e.Device.Length == 0;
+            if (e.Error.Length > 0 && !blank) { errors.Add($"{e.Label}: {e.Error}"); continue; }
+            if (blank) { e.Variable.Default = ""; continue; }
+            if (!e.IsMaster && !e.IsManual) continue;
+            var (prefix, number) = TemplateEngine.SplitPrefix(e.Device, Series);
+            if (e.IsMaster)
+            {
+                var old = e.Variable.Default;
+                e.Variable.Default = e.Prefix.Length > 0 ? number : e.Device;
+                // ラベルの名前を変えたら、定義の名前も変える。ほかの変数でまだ使っていれば、元の定義は残す
+                if (e.Prefix.Length == 0 && Label.IsLabel(old) && Label.IsLabel(e.Device) && Label.BaseName(e.Device) is var newName && Label.BaseName(old) is var oldName
+                    && newName != oldName && _labels.FirstOrDefault(l => l.Name == oldName) is { } label && _labels.All(l => l.Name != newName))
+                    if (UsedLabels().Any(u => Label.BaseName(u.Variable.Default) == oldName)) { var copy = label.Copy(); copy.Name = newName; _labels.Add(copy); }
+                    else label.Name = newName;
+                // X(n) を M5 にしたら、本文も M(n) にする
+                if (e.Prefix.Length > 0 && prefix != e.Prefix)
+                    foreach (var p in _table.Rows.Where(p => p.Variable == e.Variable && p.Prefix == e.Prefix && p.BitOf == null && !p.IsManual))
+                        Move(p.Key, prefix + p.Key[p.Prefix.Length..]);
+                continue;
+            }
+            var name = TemplateEngine.NewName(names);
+            names.Add(name);
+            _known[name] = new() { Name = name, Default = number };
+            Move(e.Key, prefix.Length > 0 ? $"{prefix}({name})" : "{" + name + "}");
+        }
+        foreach (var r in Rows.Where(r => r.NewName != null).ToList())
+        {
+            var (old, name) = (r.Entry.Variable.Name, r.NewName!);
+            if (!TemplateEngine.IsValidName(name)) { errors.Add("変数名に空白や { } + - ; , は使えません。"); continue; }
+            if (TemplateEngine.FindVariables(body).Contains(name)) { errors.Add($"変数名「{name}」はすでに使われています。"); continue; }
+            r.Entry.Variable.Name = name;
+            _known.Remove(old);
+            _known[name] = r.Entry.Variable;
+            foreach (var (key, comment) in _commentByKey.ToList())
+                if (TemplateEngine.Rename(key, old, name) is var renamed && renamed != key) _commentByKey[renamed] = comment;
+            _order = _order.Select(o => (TemplateEngine.Rename(o.Key, old, name), o.Device)).ToList();
+            body = TemplateEngine.Rename(body, old, name);
+        }
+        // 誤りがあれば、入力した文字を見て直せるように表をそのまま残す
+        if (errors.Count > 0 && body == Body) return string.Join("\n", errors.Distinct());
+        if (body != Body)
+        {
+            Rows.Clear(); // 書き方の変わった行のコメントは、もう移してある
+            Body = body;
+        }
+        else { DeviceRow.Regroup(Rows, _table, Rank); RememberOrder(); ShowLabels(); }
+        return errors.Count > 0 ? string.Join("\n", errors.Distinct()) : null;
+    }
+
+    private List<string> FindProblems()
+    {
+        // コピーした回路はセルの順なので、ニモニックとしての検査はしない
+        if (_ladder == null) return TemplateEngine.FindProblems(Body);
+        return _ladder.FindMismatch(InstructionList.Parse(Body)) is { } e ? [e] : [];
+    }
+
+    /// <summary>GX Works3 でコピーした回路を登録する。</summary>
+    public void PasteClip(List<ClipFormat> formats)
+    {
+        var ladder = new ClipLadder(formats);
+        _ladder = ladder;
+        Clip = formats;
+        // 前の回路のコメントが、同じ書き方の別のデバイスに付かないようにする
+        Rows.Clear();
+        _commentByKey.Clear();
+        _commentByDevice.Clear();
+        _order.Clear();
+        foreach (var (device, comment) in ladder.Comments) _commentByDevice[device.ToUpperInvariant()] = comment;
+        Body = ladder.Body;
+        Refresh(); // 本文が前と同じでも、図は変わっていることがある
+        ConvertDevices();
+        CheckUses();
+        if (ladder.FixedParts.Count > 0) Message = "FBなど、このアプリがまだ書き換えられない部品が入っています。その部分は、コピーしたときのまま貼り付けられます。";
+    }
+
+    public void ConvertDevices()
+    {
+        var (body, added) = TemplateEngine.DevicesToVariables(Body, _settings.Series, IncludeConstants, Group);
+        foreach (var v in added) _known[v.Name] = v;
+        Body = body;
+        if (Message.Length == 0)
+            Message = added.Count > 0 ? $"{added.Count}個の変数を作りました。" : "変数にできるデバイスはありませんでした。";
+    }
+
+    public void ImportCsv(byte[] bytes)
+    {
+        var r = GxWorks3Csv.Read(bytes);
+        ImportedModuleInfo = r.ModuleInfo;
+        _ladder = null;
+        Clip = null;
+        _order.Clear();
+        Body = r.Body;
+        ConvertDevices();
+        CheckUses();
+    }
+
+    public LadderTemplate? TryBuild(out string error)
+    {
+        if (ApplyEdits() is { } e) { error = e; return null; }
+        ConvertDevices(); // 手で書いた番号も、保存するときにすべて変数にする
+        error = Name.Trim().Length == 0 ? "テンプレート名を入力してください。"
+            : FindProblems() is { Count: > 0 } p ? string.Join("\n", p) : "";
+        if (Structs.Any(s => s.Name.Trim().Length == 0) || _labels.Any(l => l.Name.Length == 0)) error = "名前が空のラベルか構造体があります。";
+        if (error.Length > 0) return null;
+        return new()
+        {
+            Id = _id, Name = Name.Trim(), Category = Category.Trim(), Description = Description.Trim(), Body = Body.TrimEnd(), Clip = Clip,
+            Comments = Rows.Where(r => r.HasComment && r.Source.Trim().Length > 0).ToDictionary(r => r.Entry.Key, r => r.Source.Trim()),
+            Variables = TemplateEngine.FindVariables(Body).Select(n => Copy(Known(n))).ToList(),
+            Order = _order.Count == 0 ? [] : Rows.Select(r => r.Entry.Key).ToList(),
+            UsesLabels = UsesLabels, UsesStructs = UsesStructs, UsesFbs = UsesFbs,
+            Labels = _labels.Where(l => UsesLabels || !_auto.Contains(l)).Select(l => l.Copy()).ToList(), Structs = Structs.Select(s => s.Definition.Copy()).ToList(),
+        };
+    }
+}

@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LadderTemplates.App.SheetGrid">
+  <Grid RowDefinitions="Auto,*">
+    <WrapPanel Orientation="Horizontal" Margin="0,0,0,2">
+      <TextBlock Name="Caption" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,4" />
+      <Button Name="PasteButton" Content="Excelから貼り付け" Padding="8,3" Margin="0,0,8,4" Click="Paste_Click" />
+      <Button Name="CopyButton" Content="表をコピー" Padding="8,3" Margin="0,0,8,4" Click="CopyAll_Click" />
+      <Button Name="AddButton" Content="行を追加" Padding="8,3" Margin="0,0,8,4" IsVisible="False" Click="AddRow_Click" />
+      <Button Name="DeleteButton" Content="行を削除" Padding="8,3" Margin="0,0,8,4" IsVisible="False" Click="DeleteRows_Click" />
+      <Button Name="UpButton" Content="↑ 上へ" Padding="8,3" Margin="0,0,4,4" IsVisible="False" ToolTip.Tip="選んだ行を上へ (Alt+↑)" Click="Up_Click" />
+      <Button Name="DownButton" Content="↓ 下へ" Padding="8,3" Margin="0,0,8,4" IsVisible="False" ToolTip.Tip="選んだ行を下へ (Alt+↓)" Click="Down_Click" />
+      <TextBlock Name="Info" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4" Text="セルを選んでCtrl+Vで貼り付け、ダブルクリックで書き換え" />
+    </WrapPanel>
+    <DataGrid Grid.Row="1" Name="Table" AutoGenerateColumns="False" GridLinesVisibility="All" BorderThickness="1" BorderBrush="#D5D9DE"
+              SelectionMode="Extended" ClipboardCopyMode="None" CanUserSortColumns="False" CanUserReorderColumns="False"
+              CanUserResizeColumns="True" HeadersVisibility="Column" RowHeight="27" />
+  </Grid>
+</UserControl>

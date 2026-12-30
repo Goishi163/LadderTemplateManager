@@ -1,0 +1,87 @@
+namespace LadderTemplates.Core;
+
+/// <summary>X/Y の番号の数え方が異なるため、シリーズを区別する。</summary>
+public enum PlcSeries
+{
+    /// <summary>MELSEC iQ-F (FX5)。X/Y は8進数。</summary>
+    IqF,
+    /// <summary>MELSEC iQ-R。X/Y は16進数。</summary>
+    IqR,
+}
+
+public sealed class TemplateVariable
+{
+    public string Name { get; set; } = "";
+    public string Comment { get; set; } = "";
+    /// <summary>入力欄に最初から入れておく値。空でもよい。</summary>
+    public string Default { get; set; } = "";
+}
+
+public sealed class LadderTemplate
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>命令リスト。デバイスは {変数名} または {変数名+1} と書く。</summary>
+    public string Body { get; set; } = "";
+    public List<TemplateVariable> Variables { get; set; } = [];
+    /// <summary>デバイスコメント。キーは本文での書き方で、M(n+1) のようになる。</summary>
+    public Dictionary<string, string> Comments { get; set; } = [];
+    /// <summary>ラベルの定義。名前は登録したときのままで、使うときに変えた名前は出力するときに反映する。</summary>
+    public List<LabelDefinition> Labels { get; set; } = [];
+    public List<StructDefinition> Structs { get; set; } = [];
+    /// <summary>登録の画面で並べ替えた、デバイスの表の順番。行の書き方 (M(n+1) など) を並べる。並べ替えていなければ空。</summary>
+    public List<string> Order { get; set; } = [];
+    /// <summary>登録の画面のチェック。null は、チェックのなかった版で保存したもの。InferUses で中身から決める。</summary>
+    public bool? UsesLabels { get; set; }
+    public bool? UsesStructs { get; set; }
+    public bool? UsesFbs { get; set; }
+    /// <summary>GX Works3 からコピーした回路。あれば GX Works3 へ直接貼り付けられる。</summary>
+    public List<ClipFormat>? Clip { get; set; }
+
+    public LadderTemplate Copy(string id) => new()
+    {
+        Id = id, Name = Name, Category = Category, Description = Description, Body = Body, Clip = Clip, Comments = new(Comments),
+        Variables = Variables.Select(v => new TemplateVariable { Name = v.Name, Comment = v.Comment, Default = v.Default }).ToList(),
+        Order = [.. Order], UsesLabels = UsesLabels, UsesStructs = UsesStructs, UsesFbs = UsesFbs,
+        Labels = Labels.Select(l => l.Copy()).ToList(), Structs = Structs.Select(s => s.Copy()).ToList(),
+    };
+
+    /// <summary>チェックした種類の名前。同じタイトルの、FB を使う版と使わない版を見分けるのに使う。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<string> Uses => new[] { (UsesLabels, "ラベル"), (UsesStructs, "構造体"), (UsesFbs, "FB") }.Where(u => u.Item1 == true).Select(u => u.Item2).ToList();
+
+    /// <summary>タイトルに、使うものを付けた名前。「シリンダ前進 (ラベル、FB)」</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string FullName => Uses.Count > 0 ? $"{Name} ({string.Join("、", Uses)})" : Name;
+
+    /// <summary>まだ決まっていないチェックを、中身に合わせて付ける。</summary>
+    public void InferUses()
+    {
+        var (labels, structs, fbs) = LabelTable.FindUses(Body, Variables);
+        UsesLabels ??= labels || Labels.Count > 0;
+        UsesStructs ??= structs || Structs.Count > 0;
+        UsesFbs ??= fbs;
+    }
+
+    /// <summary>「搬送/コンベア」を、上の分類から順に分ける。</summary>
+    public static string[] CategoryPath(string category) =>
+        category.Split((char[])['/', '／'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+
+public sealed class AppSettings
+{
+    public PlcSeries Series { get; set; } = PlcSeries.IqR;
+    /// <summary>CSV 2行目の機種情報。空ならシリーズごとの代表値を使う。</summary>
+    public string ModuleInfo { get; set; } = "";
+
+    /// <summary>左の一覧で閉じてある分類。</summary>
+    public List<string> Collapsed { get; set; } = [];
+
+    public string EffectiveModuleInfo =>
+        ModuleInfo.Trim() is { Length: > 0 } s ? s
+        : Series == PlcSeries.IqR ? "RCPU R08" : "FX5CPU FX5U";
+}
+
+public sealed class LadderFormatException(string message) : Exception(message);
