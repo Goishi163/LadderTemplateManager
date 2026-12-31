@@ -23,6 +23,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(DeviceSheet, side.IsWide ? 0 : 2);
             TableButton.IsVisible = side.IsWide; // 並べないときはタブで切り替えるので、隠す必要がない
         };
+        KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.F1) HelpWindow.Open(); };
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {
@@ -78,6 +79,7 @@ public partial class MainWindow : Window
         menu.ShowAt((Control)sender!);
     }
 
+    private void Help_Click(object? sender, RoutedEventArgs e) => HelpWindow.Open();
     private void ToggleList_Click(object? sender, RoutedEventArgs e) => Vm.HidesList = !Vm.HidesList;
     private void ToggleTable_Click(object? sender, RoutedEventArgs e) => Vm.HidesTable = !Vm.HidesTable;
     private void AddReplace_Click(object? sender, RoutedEventArgs e) => Vm.AddReplace();

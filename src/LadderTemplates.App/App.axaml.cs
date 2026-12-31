@@ -15,6 +15,7 @@ public class App : Application
         {
             // 環境変数を設定すると、テンプレートも設定もすべてその中に置く (確認用)
             var dir = Environment.GetEnvironmentVariable("LADDER_TEMPLATE_DIR");
+            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose; // 使い方の画面だけが残らないようにする
             desktop.MainWindow = new MainWindow { DataContext = string.IsNullOrEmpty(dir) ? Create() : new MainViewModel(new TemplateStore(dir)) };
         }
         base.OnFrameworkInitializationCompleted();

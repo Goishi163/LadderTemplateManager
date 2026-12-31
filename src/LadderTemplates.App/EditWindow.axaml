@@ -93,6 +93,7 @@
         <TextBlock Text="{Binding UsesMessage}" Classes="warn" TextWrapping="Wrap" IsVisible="{Binding UsesMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="使い方" Click="Help_Click" ToolTip.Tip="F1" />
         <Button Content="保存" Classes="accent" Click="Save_Click" />
         <Button Content="キャンセル" Click="Cancel_Click" />
       </StackPanel>

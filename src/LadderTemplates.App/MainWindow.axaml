@@ -43,9 +43,10 @@
           </StackPanel>
         </DockPanel></Border>
         <Border Classes="ribbonGroup"><DockPanel>
-          <TextBlock DockPanel.Dock="Bottom" Text="設定" Classes="label" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
+          <TextBlock DockPanel.Dock="Bottom" Text="設定と使い方" Classes="label" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
           <StackPanel Orientation="Horizontal" Spacing="2">
             <app:RibbonButton Text="設定" Icon="M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20" Click="Settings_Click" />
+            <app:RibbonButton Text="使い方" Icon="M12,3 A9,9 0 1 1 11.99,3 Z M9.3,9.5 A2.8,2.8 0 1 1 13,12 C12.2,12.4 12,12.9 12,14 M12,16.6 V17" Click="Help_Click" ToolTip.Tip="F1" />
           </StackPanel>
         </DockPanel></Border>
       </WrapPanel>
@@ -93,6 +94,7 @@
     <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding IsEmpty}">
       <TextBlock Text="テンプレートがまだありません" Classes="heading" HorizontalAlignment="Center" />
       <TextBlock Text="「新規」から登録するか、「インポート」でファイルを読み込んでください。" Foreground="#444" HorizontalAlignment="Center" />
+      <Button Content="使い方を見る" HorizontalAlignment="Center" Click="Help_Click" />
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" HorizontalAlignment="Center" />
     </StackPanel>
 

@@ -27,6 +27,7 @@ public partial class EditWindow : Window
             e.Handled = true;
             Paste();
         }, RoutingStrategies.Tunnel);
+        KeyDown += (_, e) => { if (e.Key == Key.F1) ShowHelp(); };
         Opened += (_, _) =>
         {
             _original = Snapshot();
@@ -48,6 +49,9 @@ public partial class EditWindow : Window
 
     private string Snapshot() => string.Join('\0',
         [Vm.Name, Vm.Category, Vm.Description, Vm.Body, Vm.DefinitionText, .. Vm.Rows.SelectMany(r => new[] { r.Label, r.Device, r.Comment })]);
+
+    private static void ShowHelp() => HelpWindow.Open("テンプレートを登録する");
+    private void Help_Click(object? sender, RoutedEventArgs e) => ShowHelp();
 
     private void Paste_Click(object? sender, RoutedEventArgs e) => Paste();
 
