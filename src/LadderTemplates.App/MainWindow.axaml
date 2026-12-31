@@ -119,7 +119,6 @@
                          IsVisible="{Binding AssignNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <app:SheetGrid Grid.Row="1" Title="割り付け" Guide="先頭に番号を入れると、続きは定義の順に自動で決まります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
                              Columns="ラベル,Name,170,r|デバイス,Device,120,|データ型,DataType,150,r|コメント,Comment,*,r|状態,Status,250,rx" />
-              <Button Grid.Row="1" Content="デバイスコメントをコピー" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Top" Click="CopyDeviceComments_Click" />
             </Grid>
           </TabItem>
           <TabItem Header="{Binding LabelHeader}" FontSize="14" IsVisible="{Binding HasLabels}">
@@ -149,6 +148,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Content="GX Works3へコピー" Classes="accent" IsVisible="{Binding IsClip}" IsEnabled="{Binding IsReady}" Click="CopyClip_Click" />
           <Button Content="ニモニックをコピー" IsEnabled="{Binding IsReady}" Click="CopyListing_Click" />
+          <Button Content="デバイスコメントをコピー" IsEnabled="{Binding IsReady}" Click="CopyDeviceComments_Click" />
         </StackPanel>
         <TextBlock Classes="warn" TextWrapping="Wrap" IsVisible="{Binding IsText}"
                    Text="ニモニックで登録した回路なので、GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーし、「編集」の画面で貼り付けると、貼り付けられるテンプレートになります。" />

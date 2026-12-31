@@ -331,11 +331,10 @@ public partial class MainViewModel : ObservableObject
     private string CommentOf(AssignEntry e) =>
         Rows.FirstOrDefault(r => r.Entry.Key == e.Key)?.Comment is { Length: > 0 } c ? c : Replace(e.DefinitionComment);
 
-    /// <summary>GX Works3 のデバイスコメントに貼り付けるための、デバイスとコメント。</summary>
-    public List<string[]> DeviceComments() => Assigns.Where(a => a.Entry.Error.Length == 0).Select(a => (a.Device, a.Comment))
+    /// <summary>GX Works3 のデバイスコメントの画面に貼り付ける範囲。</summary>
+    public List<DeviceCommentRange> DeviceComments() => DeviceCommentRange.Create(Assigns.Where(a => a.Entry.Error.Length == 0).Select(a => (a.Device, a.Comment))
         .Concat(Rows.Where(r => r.HasComment && !Label.IsLabel(r.Device)).Select(r => (r.Device, r.Comment)))
-        .Where(p => p.Comment.Length > 0 && TemplateEngine.IsCommentable(p.Device) && !Label.IsLabel(p.Device))
-        .DistinctBy(p => p.Device).Select(p => new[] { p.Device, p.Comment }).ToList();
+        .Where(p => p.Comment.Length > 0 && TemplateEngine.IsCommentable(p.Device) && !Label.IsLabel(p.Device)), Settings.Series);
 
     private void UpdateLabels()
     {

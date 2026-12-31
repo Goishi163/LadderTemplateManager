@@ -45,13 +45,25 @@ public partial class MainWindow : Window
         Vm.Status = "ニモニックを文字としてコピーしました。";
     });
 
-    private async void CopyDeviceComments_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    /// <summary>番号が続く範囲ごとに、1回ずつコピーする。範囲が1つでも、どこへ貼り付けるかがわかるようメニューに出す。</summary>
+    private void CopyDeviceComments_Click(object? sender, RoutedEventArgs e)
     {
-        var rows = Vm.DeviceComments();
-        if (rows.Count == 0) { Vm.Status = "コピーするコメントがありません。"; return; }
-        await Clipboard!.SetTextAsync(CommentTable.ToExcel(rows));
-        Vm.Status = $"{rows.Count}件の「デバイス、コメント」をコピーしました。";
-    });
+        var ranges = Vm.DeviceComments();
+        if (ranges.Count == 0) { Vm.Status = "コピーするコメントがありません。"; return; }
+        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
+        foreach (var range in ranges)
+        {
+            var item = new MenuItem { Header = $"{range.Title}  ({range.Comments.Count}個)" };
+            item.Click += async (_, _) => await Guard(async () =>
+            {
+                await Clipboard!.SetTextAsync(range.Text);
+                Vm.Status = $"{range.Title}のコメントを{range.Comments.Count}個コピーしました。GX Works3の共通デバイスコメントで、デバイス名に{range.First}を入れて表示し、"
+                    + $"{range.First}のコメントの欄を選んでCtrl+Vを押してください。";
+            });
+            menu.Items.Add(item);
+        }
+        menu.ShowAt((Control)sender!);
+    }
 
     private void AddReplace_Click(object? sender, RoutedEventArgs e) => Vm.AddReplace();
 
