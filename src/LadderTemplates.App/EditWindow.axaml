@@ -32,13 +32,6 @@
                            Columns="変数,Label,90,|デバイス,Device,95,|コメント,Comment,*,|状態,Status,120,rx" />
           </TabItem>
           <TabItem Name="LadderTab" Header="ラダー" FontSize="14"><Decorator Name="TabHost" /></TabItem>
-          <TabItem Header="ニモニック" FontSize="14">
-            <Grid RowDefinitions="Auto,*">
-              <TextBlock Text="M(n)、M(n+1) と書くと、使うときは n を1回入力するだけになります。離れた番号は M(m) のように名前を分けます。{名前} はデバイス全体を入力します。" Classes="label" TextWrapping="Wrap" Margin="12,4" />
-              <TextBox Grid.Row="1" Text="{Binding Body}" AcceptsReturn="True" FontFamily="{StaticResource CodeFont}" BorderThickness="0"
-                       VerticalContentAlignment="Top" Watermark="ニモニックを入力するか、GX Works3で回路をコピーしてCtrl+Vを押します" />
-            </Grid>
-          </TabItem>
           <TabItem Header="ラベル" FontSize="14" IsVisible="{Binding UsesLabels}">
             <Grid RowDefinitions="*,Auto" Margin="10,4,10,8">
               <app:SheetGrid Name="LabelSheet" Title="ラベル" CanMoveRows="True" Reordered="Labels_Reordered" Grouped="False" CanChangeRows="True" PasteLabel="表を貼り付け" Rows="{Binding Labels}" Series="{Binding Series}"

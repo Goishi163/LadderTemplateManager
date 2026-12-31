@@ -16,9 +16,8 @@
         <Border Classes="ribbonGroup"><DockPanel>
           <TextBlock DockPanel.Dock="Bottom" Text="GX Works3へ渡す" Classes="label" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
           <StackPanel Orientation="Horizontal" Spacing="2">
-            <app:RibbonButton Text="ラダーをコピー" Icon="M3,4 V20 M21,4 V20 M3,12 H8 M8,7 V17 M12,7 V17 M12,12 H21" Click="CopyClip_Click" Classes="accent" IsVisible="{Binding IsClip}" IsEnabled="{Binding IsReady}" />
+            <Panel IsEnabled="{Binding IsClip}"><app:RibbonButton Text="ラダーをコピー" Icon="M3,4 V20 M21,4 V20 M3,12 H8 M8,7 V17 M12,7 V17 M12,12 H21" Click="CopyClip_Click" Classes="accent" IsEnabled="{Binding IsReady}" /></Panel>
             <app:RibbonButton Text="コメントをコピー" Icon="M4,4 H20 V16 H11 L7,20 V16 H4 Z M8,8 H16 M8,12 H13" Click="CopyDeviceComments_Click" IsEnabled="{Binding IsReady}" />
-            <app:RibbonButton Text="ニモニックをコピー" Icon="M4,5 H20 M4,10 H15 M4,15 H20 M4,20 H12" Click="CopyListing_Click" IsEnabled="{Binding IsReady}" />
           </StackPanel>
         </DockPanel></Border>
         <!-- 使えないときも隠さない。右のボタンの位置が動くため -->
@@ -136,10 +135,6 @@
               </Grid>
             </TabItem>
             <TabItem Name="LadderTab" Header="ラダー" FontSize="14"><Decorator Name="TabHost" /></TabItem>
-            <TabItem Header="ニモニック" FontSize="14">
-              <TextBox Text="{Binding Listing, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" BorderThickness="0"
-                       FontFamily="{StaticResource CodeFont}" />
-            </TabItem>
             <TabItem Name="AssignTab" Header="実デバイスの割り付け" FontSize="14" IsVisible="{Binding UseDevices}">
               <Grid RowDefinitions="Auto,*" Margin="10,4,10,8">
                 <TextBlock Text="{Binding AssignNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
@@ -184,7 +179,7 @@
       <StackPanel Grid.Row="2" Margin="0,10,0,0" Spacing="6">
         <TextBlock Text="{Binding Problem}" Classes="error" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <TextBlock Classes="warn" TextWrapping="Wrap" IsVisible="{Binding IsText}"
-                   Text="ニモニックで登録した回路なので、GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーし、「編集」の画面で貼り付けると、貼り付けられるテンプレートになります。" />
+                   Text="文字だけで登録した回路なので、GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーし、「編集」の画面で貼り付けると、貼り付けられるテンプレートになります。" />
         <!-- 案内が出ても上のボタンが動かないよう、いつも2行分を空けておく -->
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MinHeight="42" />
       </StackPanel>

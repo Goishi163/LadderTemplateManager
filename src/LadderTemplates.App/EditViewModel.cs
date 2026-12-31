@@ -14,13 +14,14 @@ public partial class EditViewModel : ObservableObject
     [ObservableProperty] private string _name;
     [ObservableProperty] private string _category;
     [ObservableProperty] private string _description;
-    [ObservableProperty] private string _body;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SourceText))] private string _body;
     [ObservableProperty] private bool _includeConstants;
     [ObservableProperty] private bool _group = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SourceText), nameof(IsClip), nameof(DiagramNote))] private List<ClipFormat>? _clip;
     private ClipLadder? _ladder;
     public bool IsClip => Clip != null;
-    public string SourceText => Clip != null ? "GX Works3からコピーした回路(直接貼り付けできます)" : "ニモニックで書いた回路(GX Works3へは貼り付けられません。GX Works3で回路をコピーして貼り付けてください)";
+    public string SourceText => Clip != null ? "GX Works3からコピーした回路(直接貼り付けできます)" 
+        : Body.Trim().Length == 0 ? "GX Works3で回路をコピーし、Ctrl+Vで貼り付けてください" : "文字だけで登録した回路(GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーして貼り付けてください)";
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private LadderDiagram? _diagram;
     public ObservableCollection<DeviceRow> Rows { get; } = [];
@@ -483,7 +484,7 @@ public partial class EditViewModel : ObservableObject
 
     private List<string> FindProblems()
     {
-        // コピーした回路はセルの順なので、ニモニックとしての検査はしない
+        // コピーした回路はセルの順なので、命令の並びとしての検査はしない
         if (_ladder == null) return TemplateEngine.FindProblems(Body);
         return _ladder.FindMismatch(InstructionList.Parse(Body)) is { } e ? [e] : [];
     }
@@ -522,6 +523,7 @@ public partial class EditViewModel : ObservableObject
         if (ApplyEdits() is { } e) { error = e; return null; }
         ConvertDevices(); // 手で書いた番号も、保存するときにすべて変数にする
         error = Name.Trim().Length == 0 ? "テンプレート名を入力してください。"
+            : Body.Trim().Length == 0 ? "回路がありません。GX Works3で回路をコピーし、Ctrl+Vで貼り付けてください。"
             : FindProblems() is { Count: > 0 } p ? string.Join("\n", p) : "";
         if (Structs.Any(s => s.Name.Trim().Length == 0) || _labels.Any(l => l.Name.Length == 0)) error = "名前が空のラベルか構造体があります。";
         if (error.Length > 0) return null;

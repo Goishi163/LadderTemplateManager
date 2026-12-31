@@ -82,7 +82,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _search = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowsList), nameof(IsClip), nameof(IsText))] private TemplateItem? _selected;
     [ObservableProperty] private LadderDiagram? _diagram;
-    [ObservableProperty] private string _listing = "";
     [ObservableProperty] private bool _isReady;
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _problem = "";
@@ -298,7 +297,7 @@ public partial class MainViewModel : ObservableObject
 
     private void Update()
     {
-        if (Selected == null || _table == null) { Diagram = null; Listing = Problem = ""; IsReady = false; return; }
+        if (Selected == null || _table == null) { Diagram = null; Problem = ""; IsReady = false; return; }
         _table.Update(Settings.Series);
         foreach (var r in Rows) r.Refresh();
         foreach (var v in Values) v.Refresh();
@@ -313,7 +312,6 @@ public partial class MainViewModel : ObservableObject
         UpdateAssigns(raw);
         string Describe(LadderLine line) => DeviceRow.Describe(line, Rows);
         Diagram = _clip?.CreateDiagram(raw, _completed, Describe) ?? LadderDiagram.Create(raw, _completed, Describe);
-        Listing = InstructionList.ToText(_completed);
         IsReady = Problem.Length == 0;
     }
 

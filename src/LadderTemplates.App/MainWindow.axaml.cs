@@ -57,12 +57,6 @@ public partial class MainWindow : Window
         return Task.CompletedTask;
     });
 
-    private async void CopyListing_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
-    {
-        await Clipboard!.SetTextAsync(Vm.Listing);
-        Vm.Status = "ニモニックを文字としてコピーしました。";
-    });
-
     /// <summary>番号が続く範囲ごとに、1回ずつコピーする。範囲が1つでも、どこへ貼り付けるかがわかるようメニューに出す。</summary>
     private void CopyDeviceComments_Click(object? sender, RoutedEventArgs e)
     {
