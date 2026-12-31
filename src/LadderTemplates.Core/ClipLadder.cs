@@ -301,7 +301,7 @@ public sealed class ClipLadder
     }
 
     /// <summary>命令を差し替えた、貼り付け用のデータを作る。</summary>
-    /// <param name="comments">差し替えた後のデバイスのコメント。元のデータにコメントのあるデバイスだけ書き換える。</param>
+    /// <param name="comments">差し替えた後のデバイスのコメント。貼り付けたときに GX Works3 へ登録される。null なら、元のデータのコメントの番号だけを直す。</param>
     public List<ClipFormat> Build(IReadOnlyList<LadderLine> lines, PlcSeries series, IReadOnlyDictionary<string, string>? comments = null)
     {
         if (FindMismatch(lines) is { } error) throw new LadderFormatException(error);
@@ -360,6 +360,7 @@ public sealed class ClipLadder
             if (slot.Note is { } note) slots.Add((note, lines[i].Note == slot.Original.Note ? TextOf(note) : lines[i].Note));
         }
         slots.AddRange(EditStatements(circuits, edits, ref nextId));
+        if (comments != null) EditDeviceComments(comments, devices, series, edits, ref nextId);
         foreach (var c in _comments)
         {
             var device = devices.GetValueOrDefault(Key(c.Device, series), c.Device);
@@ -388,6 +389,33 @@ public sealed class ClipLadder
         var data = _doc.Rewrite(edits);
         return _formats.Select(f => f.Name != _format ? f
             : new ClipFormat { Name = f.Name, Data = _marked ? [.. SerializedMark, .. data] : data }).ToList();
+    }
+
+    /// <summary>貼り付けたときに登録されるデバイスコメントを入れ替える。前の一覧は、どこからも参照されなくなる。</summary>
+    private void EditDeviceComments(IReadOnlyDictionary<string, string> comments, Dictionary<string, string> devices, PlcSeries series,
+        List<(NrbfDocument.Node, byte[])> edits, ref int nextId)
+    {
+        const string name = "<DeviceCommentList>k__BackingField";
+        if (_doc.Root is not NrbfDocument.Obj root || !root.Members.TryGetValue(name, out var old) || old is not (null or NrbfDocument.Ref)) return;
+        var original = new Dictionary<string, List<string>>(); // 差し替えた後のデバイス → 元のコメント
+        if (_doc.Get(_doc.Resolve(old), "KeyValuePairs") is object?[] pairs)
+            foreach (var pair in pairs.Select(_doc.Resolve).OfType<NrbfDocument.Obj>())
+            {
+                var device = TextOf(pair.Members.GetValueOrDefault("key"));
+                original.TryAdd(Key(devices.GetValueOrDefault(Key(device, series), device), series), Items(_doc.Get(pair, "value")).Select(TextOf).ToList());
+            }
+        // 空のコメントは渡さない。貼り付け先にあるコメントを消さないため
+        var items = comments.Where(c => c.Value.Length > 0)
+            .Select(c => (Device: ClipDeviceComments.NameOf(c.Key, series), Original: original.GetValueOrDefault(Key(c.Key, series)), c.Value))
+            .Where(c => c.Device != null).DistinctBy(c => c.Device)
+            .Select(c => (c.Device!, ClipDeviceComments.Replace(c.Original, c.Value))).ToList();
+        if (items.Count == 0 && original.Count == 0) return;
+
+        var added = new MemoryStream();
+        var id = ClipDeviceComments.Write(new BinaryWriter(added, new UTF8Encoding(false)), items, ref nextId);
+        var at = root.Positions[name];
+        edits.Add((new NrbfDocument.Span { Start = at, End = at + (old == null ? 1 : 5) }, [9, .. BitConverter.GetBytes(id)]));
+        edits.Add((new NrbfDocument.Span { Start = _doc.EndAt, End = _doc.EndAt }, added.ToArray()));
     }
 
     /// <summary>X0 と X000 のような書き方の違いをそろえる。</summary>

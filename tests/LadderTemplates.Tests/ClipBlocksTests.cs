@@ -43,10 +43,49 @@ public class ClipBlocksTests
     {
         var clip = new ClipLadder(Load("blocks.txt"));
         var lines = InstructionList.Parse(clip.Body.Replace("テスト", "搬送").Replace("起動のノート", "搬送のノート").Replace("X10", "X20").Replace("FbPou_1", "Hansou_1").Replace("M0", "M500"));
-        var after = Reload(clip.Build(lines, PlcSeries.IqR, new Dictionary<string, string> { ["X20"] = "搬送開始" }));
+        var after = Reload(clip.Build(lines, PlcSeries.IqR, new Dictionary<string, string> { ["X20"] = "搬送開始", ["Y10"] = "ランプ" }));
         Assert.Equal(Text(lines), after.Body.ReplaceLineEndings("\n"));
         Assert.Contains("FBCALL FbPou Hansou_1", after.Body); // FB の名前は変わらない
         Assert.Equal([("M500", "運転条件"), ("X20", "搬送開始"), ("Y10", "ランプ")], after.Comments);
+    }
+
+    /// <summary>一緒に渡すデバイスコメントを、Microsoft の読み取りで読む。空の欄は除き、番号を付ける。</summary>
+    private static List<string> DeviceComments(List<ClipFormat> formats)
+    {
+        var data = formats[0].Data;
+        var root = NrbfDecoder.DecodeClassRecord(new MemoryStream(data, 16, data.Length - 16));
+        var dictionary = root.GetClassRecord("<DeviceCommentList>k__BackingField")!;
+        Assert.Equal(typeof(Dictionary<string, List<string>>).Name, dictionary.TypeName.Name);
+        var pairs = ((SZArrayRecord<SerializationRecord>)dictionary.GetArrayRecord("KeyValuePairs")!).GetArray().Cast<ClassRecord>();
+        return pairs.Select(p =>
+        {
+            var texts = ((SZArrayRecord<string>)p.GetClassRecord("value")!.GetArrayRecord("_items")!).GetArray();
+            Assert.Equal(16, texts.Length);
+            return p.GetString("key") + "=" + string.Join("|", texts.Select((t, i) => (t, i)).Where(t => t.t!.Length > 0).Select(t => $"{t.i + 1}:{t.t}"));
+        }).ToList();
+    }
+
+    [Theory]
+    [InlineData("blocks.txt")]
+    [InlineData("blocks_without_statement.txt")]
+    public void Device_comments_are_handed_over_with_the_circuit(string file)
+    {
+        var clip = new ClipLadder(Load(file));
+        var lines = InstructionList.Parse(clip.Body.Replace("X10", "X020"));
+        var formats = clip.Build(lines, PlcSeries.IqR, new Dictionary<string, string>
+        {
+            ["X020"] = "搬送開始", ["X20"] = "重なり", ["Y11"] = "弁", ["XA"] = "英字", ["D0"] = "", ["D0.5"] = "ビット", ["TS0"] = "接点", ["U3E0\\G100"] = "ユニット", ["起動SW"] = "ラベル",
+        });
+        // 見本の X10 のコメントは No.2 に入っている。ない場合は日本語の No.6
+        Assert.Equal(["X20=2:搬送開始", "Y11=6:弁", "X0A=6:英字"], DeviceComments(formats));
+        Assert.Equal(Text(lines), Reload(formats).Body.ReplaceLineEndings("\n"));
+        // コメントを全部消したら、元のコメントも渡さない
+        Assert.Empty(DeviceComments(clip.Build(lines, PlcSeries.IqR, new Dictionary<string, string>())));
+        // ステートメントを足しても、番号がぶつからない
+        lines = Circuit.SetStatements(clip.Split(lines)!, 3, ["追加"]);
+        formats = clip.Build(lines, PlcSeries.IqR, Enumerable.Range(0, 40).ToDictionary(i => $"M{i}", i => $"コメント{i}"));
+        Assert.Equal(Enumerable.Range(0, 40).Select(i => $"M{i}=6:コメント{i}"), DeviceComments(formats));
+        Assert.Contains("追加", Reload(formats).Body);
     }
 
     [Theory]

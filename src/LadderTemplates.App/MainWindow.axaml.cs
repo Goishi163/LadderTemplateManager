@@ -53,7 +53,8 @@ public partial class MainWindow : Window
     private async void CopyClip_Click(object? sender, RoutedEventArgs e) => await Guard(() =>
     {
         GxClipboard.Write(this, Vm.BuildClip());
-        Vm.Status = "コピーしました。GX Works3のラダーエディタで、貼り付ける場所を選んでCtrl+Vを押してください。";
+        Vm.Status = "コピーしました。GX Works3のラダーエディタで、貼り付ける場所を選んでCtrl+Vを押してください。"
+            + (Vm.DeviceComments().Count > 0 ? "デバイスコメントも登録されます。「破棄しますか？」と聞かれたら、「いいえ」で前からあるコメントが残ります。" : "");
         return Task.CompletedTask;
     });
 
