@@ -7,7 +7,7 @@ namespace LadderTemplates.Core;
 public sealed record LadderLine(int LineNumber, string Mnemonic, IReadOnlyList<string> Args, string Note)
 {
     public bool IsStatement => Mnemonic.Length == 0;
-    /// <summary>FB か FUN の回路ブロックの始まりと終わりの印。CSV の行間ステートメントの列に入る。</summary>
+    /// <summary>FB か FUN の回路ブロックの始まりと終わりの印。GX Works3 の書き方に合わせてある。</summary>
     public bool IsBlockStart => IsStatement && Note is "*;FB BLK START" or "*;FUN BLK START";
     public bool IsBlockEnd => IsStatement && Note is "*;FB BLK END" or "*;FUN BLK END";
     /// <summary>「FBCALL FBの名前 インスタンス名」。FB の名前は変数にしない。</summary>

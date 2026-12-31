@@ -46,27 +46,6 @@ public partial class EditWindow : Window
     private string Snapshot() => string.Join('\0',
         [Vm.Name, Vm.Category, Vm.Description, Vm.Body, Vm.DefinitionText, .. Vm.Rows.SelectMany(r => new[] { r.Label, r.Device, r.Comment })]);
 
-    private async void Import_Click(object? sender, RoutedEventArgs e)
-    {
-        EndStatement(commit: true);
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(new()
-            {
-                Title = "GX Works3からエクスポートしたCSV",
-                FileTypeFilter = [new("CSV") { Patterns = ["*.csv"] }],
-            });
-            if (files.Count == 0) return;
-            if (Vm.Body.Trim().Length > 0 &&
-                !await Dialogs.Confirm(this, "CSVの取り込み", "いまのニモニックを、CSVの内容で置き換えます。", "置き換える")) return;
-            await using var s = await files[0].OpenReadAsync();
-            using var m = new MemoryStream();
-            await s.CopyToAsync(m);
-            Vm.ImportCsv(m.ToArray());
-        }
-        catch (Exception ex) { await Dialogs.Message(this, "CSVを取り込めませんでした", ex.Message); }
-    }
-
     private void Paste_Click(object? sender, RoutedEventArgs e) => Paste();
 
     private async void Paste()
@@ -77,7 +56,7 @@ public partial class EditWindow : Window
             var formats = GxClipboard.Read(this);
             _ = new ClipLadder(formats); // 置き換えを聞く前に、読めることを確かめる
             if (Vm.Body.Trim().Length > 0 &&
-                !await Dialogs.Confirm(this, "貼り付け", "いまの回路を、コピーした回路で置き換えます。", "置き換える")) return;
+                !await Dialogs.Confirm(this, "貼り付け", "いまの回路を、コピーした回路で置き換えます。同じ番号のデバイスのコメントは残ります。" + (InstructionList.Parse(Vm.Body).Any(l => l.IsStatement) ? "\n注意: このアプリで入れた行間ステートメントは消えます。" : ""), "置き換える")) return;
             Vm.PasteClip(formats);
         }
         catch (Exception ex) { await Dialogs.Message(this, "貼り付けできませんでした", ex.Message); }

@@ -63,66 +63,6 @@ public class CoreTests
     }
 
     [Fact]
-    public void Csv_matches_manual_format()
-    {
-        var csv = GxWorks3Csv.Build("P", "RCPU R08", InstructionList.Parse(";見出し\nLD X0\nMOV D0 D1 ;メモ\nP0 ;飛び先\nLD \"a\"\"b\""));
-        var rows = csv.Split("\r\n");
-        Assert.Equal("\"P\"", rows[0]);
-        Assert.Equal("\"機種情報:\"\t\"RCPU R08\"", rows[1]);
-        Assert.Equal("\"0\"\t\"見出し\"\t\"\"\t\"\"\t\"\"\t\"\"\t\"\"", rows[3]);
-        Assert.Equal("\"1\"\t\"\"\t\"LD\"\t\"X0\"\t\"\"\t\"\"\t\"\"", rows[4]);
-        Assert.Equal("\"2\"\t\"\"\t\"MOV\"\t\"D0\"\t\"\"\t\"\"\t\"\"", rows[5]);
-        Assert.Equal("\"3\"\t\"\"\t\"\"\t\"D1\"\t\"\"\t\"\"\t\"メモ\"", rows[6]);
-        Assert.Equal("\"4\"\t\"\"\t\"P0\"\t\"\"\t\"\"\t\"飛び先\"\t\"\"", rows[7]);
-        Assert.Contains("\"\"\"a\"\"\"\"b\"\"\"", rows[8]);
-        Assert.StartsWith("\"6\"\t\"\"\t\"END\"", rows[9]);
-        Assert.Equal("", rows[10]);
-    }
-
-    [Fact]
-    public void Csv_file_is_utf16le_with_bom_and_round_trips()
-    {
-        var path = Path.GetTempFileName();
-        const string body = ";見出し\nLD X0\nOUT T0 K50 ;メモ\nP0 ;飛び先\nLD$= D0 \"a b\"\nOUT Y0";
-        GxWorks3Csv.Write(path, GxWorks3Csv.Build("P", "FX5CPU FX5U", InstructionList.Parse(body)));
-        var bytes = File.ReadAllBytes(path);
-        File.Delete(path);
-        Assert.Equal([0xFF, 0xFE], bytes[..2]);
-        var r = GxWorks3Csv.Read(bytes);
-        Assert.Equal("FX5CPU FX5U", r.ModuleInfo);
-        Assert.Equal(body, r.Body.ReplaceLineEndings("\n"));
-    }
-
-    // マニュアル SH-081214 の記載例にある、すべての書き方
-    [Fact]
-    public void Reads_every_layout_in_the_manual()
-    {
-        string[] rows =
-        [
-            "Project1", "Module Type Information:\tRCPU R08",
-            "Step No.\tLine Statement\tInstruction\tI/O (Device)\tBlank\tP/I Statement\tNote",
-            "0\t\tMOV\tD0", "1\t\t\tD1", "2\t\tMOV D0 D1", "3\t\tMOV\tD0 D1", "4\t\tMOV D0\tD1",
-            "5\t*state", "6\t\t;state",
-            "7\t\tP0", "8\t\t\t\t\tPIstate", "9\t\tP0\t\t\tPIstate", "10\t\tP0;PIstate", "11\t\tP0", "12\t\t[PIstate",
-            "13\t\tOUT\tY0", "14\t\t\t\t\t\tnote", "15\t\tOUT\tY0\t\t\tnote", "16\t\tOUT Y0;note",
-            "17\t\tMOV\tD0 D1;note", "18\t\tOUT Y0", "19\t\t<note", "20\t\tEND",
-        ];
-        var r = GxWorks3Csv.Read(Encoding.UTF8.GetBytes(string.Join("\r\n", rows)));
-        Assert.Equal("RCPU R08", r.ModuleInfo);
-        var expected = Enumerable.Repeat("MOV D0 D1", 4).Append(";*state").Append(";state")
-            .Concat(Enumerable.Repeat("P0 ;PIstate", 4))
-            .Concat(Enumerable.Repeat("OUT Y0 ;note", 3)).Append("MOV D0 D1 ;note").Append("OUT Y0 ;note");
-        Assert.Equal(expected, r.Body.ReplaceLineEndings("\n").Split('\n'));
-    }
-
-    [Fact]
-    public void Read_rejects_other_files()
-    {
-        Assert.Throws<LadderFormatException>(() => GxWorks3Csv.Read("a,b\n1,2"u8.ToArray()));
-        Assert.Throws<LadderFormatException>(() => GxWorks3Csv.Read([]));
-    }
-
-    [Fact]
     public void Devices_become_variables()
     {
         var (body, added) = TemplateEngine.DevicesToVariables(
@@ -337,7 +277,7 @@ public class CoreTests
             Assert.Equal(["broken.json"], failed);
 
             store.SaveSettings(new() { Series = PlcSeries.IqR });
-            Assert.Equal("RCPU R08", store.LoadSettings().EffectiveModuleInfo);
+            Assert.Equal(PlcSeries.IqR, store.LoadSettings().Series);
             Assert.True(File.Exists(store.WriteOutput("a/b:c", "x", DateTime.Now)));
         }
         finally { Directory.Delete(dir, true); }

@@ -38,14 +38,6 @@ public partial class MainWindow : Window
         return Task.CompletedTask;
     });
 
-    private async void CopyForGx_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
-    {
-        var path = Vm.WriteCsv();
-        await Clipboard!.SetTextAsync(path);
-        Vm.Status = $"作成したファイルの場所をコピーしました: {path}";
-        await new ImportGuideWindow(path).ShowDialog(this);
-    });
-
     private async void CopyListing_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         await Clipboard!.SetTextAsync(Vm.Listing);
@@ -104,10 +96,6 @@ public partial class MainWindow : Window
         var vm = new EditViewModel(template, Vm.Settings) { Categories = Vm.Categories };
         if (await new EditWindow { DataContext = vm }.ShowDialog<LadderTemplate?>(this) is not { } saved) return;
         Vm.Store.Save(saved);
-        // 取り込んだCSVの機種情報は、利用者のプロジェクトと同じなので次の出力から使う
-        if (vm.ImportedModuleInfo.Length > 0 && Vm.Settings.ModuleInfo.Length == 0)
-            Vm.ApplySettings(new() { Series = Vm.Settings.Series, ModuleInfo = vm.ImportedModuleInfo, Collapsed = Vm.Settings.Collapsed });
-        Vm.Search = "";
         Vm.Reload(saved.Id);
         Vm.Status = $"「{saved.FullName}」を保存しました。";
     });

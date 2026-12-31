@@ -5,10 +5,6 @@
     <TextBlock Text="PLCの機種" FontWeight="SemiBold" />
     <RadioButton Name="IqF" GroupName="s" Content="MELSEC iQ-F (FX5) … X/Yは8進数" />
     <RadioButton Name="IqR" GroupName="s" Content="MELSEC iQ-R … X/Yは16進数" />
-    <TextBlock Text="CSVに書く機種情報" FontWeight="SemiBold" Margin="0,8,0,0" />
-    <TextBox Name="ModuleInfo" />
-    <TextBlock Classes="label" TextWrapping="Wrap"
-               Text="空欄なら代表的な値を使います。GX Works3からエクスポートしたCSVをテンプレートに取り込むと、そのCSVと同じ値が自動で入ります。" />
     <TextBlock Text="テンプレートの保存場所" FontWeight="SemiBold" Margin="0,8,0,0" />
     <TextBox Name="Folder" IsReadOnly="True" />
     <Separator Margin="0,8" />

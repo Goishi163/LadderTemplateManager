@@ -9,10 +9,27 @@
       <Button Name="DeleteButton" Content="行を削除" Padding="8,3" Margin="0,0,8,4" IsVisible="False" Click="DeleteRows_Click" />
       <Button Name="UpButton" Content="↑ 上へ" Padding="8,3" Margin="0,0,4,4" IsVisible="False" ToolTip.Tip="選んだ行を上へ (Alt+↑)" Click="Up_Click" />
       <Button Name="DownButton" Content="↓ 下へ" Padding="8,3" Margin="0,0,8,4" IsVisible="False" ToolTip.Tip="選んだ行を下へ (Alt+↓)" Click="Down_Click" />
-      <TextBlock Name="Info" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4" Text="セルを選んでCtrl+Vで貼り付け、ダブルクリックで書き換え" />
+      <TextBlock Name="Info" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4" Text="Excelと同じように、範囲を選んでコピー、貼り付け、入力ができます" />
     </WrapPanel>
     <DataGrid Grid.Row="1" Name="Table" AutoGenerateColumns="False" GridLinesVisibility="All" BorderThickness="1" BorderBrush="#D5D9DE"
               SelectionMode="Extended" ClipboardCopyMode="None" CanUserSortColumns="False" CanUserReorderColumns="False"
-              CanUserResizeColumns="True" HeadersVisibility="Column" RowHeight="27" />
+              CanUserResizeColumns="True" HeadersVisibility="Column" RowHeight="27">
+      <DataGrid.Styles>
+        <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+          <Setter Property="Fill" Value="Transparent" />
+        </Style>
+        <Style Selector="DataGridCell.range">
+          <Setter Property="Background" Value="#BBDDF7" />
+        </Style>
+      </DataGrid.Styles>
+      <DataGrid.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="コピー" InputGesture="Ctrl+C" Click="CopyRange_Click" />
+          <MenuItem Header="貼り付け" InputGesture="Ctrl+V" Click="Paste_Click" />
+          <MenuItem Header="空にする" InputGesture="Delete" Click="ClearRange_Click" />
+          <MenuItem Header="上の行を下へ写す" InputGesture="Ctrl+D" Click="FillDown_Click" />
+        </ContextMenu>
+      </DataGrid.ContextMenu>
+    </DataGrid>
   </Grid>
 </UserControl>

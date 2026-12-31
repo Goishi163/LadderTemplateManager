@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
@@ -27,7 +28,7 @@ public interface ISheetRow
 }
 
 /// <summary>Excel との間で、セルの範囲をコピー・貼り付けできる表。種類ごとに見出しを付ける。</summary>
-public partial class SheetGrid : UserControl
+public partial class SheetGrid : UserControl // セルの選び方は SheetGrid.Selection.cs
 {
     private sealed record Column(string Header, string Path, string Width, bool ReadOnly, bool Copy);
 
@@ -49,7 +50,7 @@ public partial class SheetGrid : UserControl
         set
         {
             _canMove = UpButton.IsVisible = DownButton.IsVisible = value;
-            if (value) Info.Text = "左端の≡をドラッグして並べ替え、ダブルクリックで書き換え、Ctrl+Vで貼り付け";
+            if (value) Info.Text = "Excelと同じように入力、貼り付けできます。左端の≡をドラッグすると並べ替え";
         }
     }
     private bool _canMove;
@@ -116,11 +117,10 @@ public partial class SheetGrid : UserControl
 
     private void Reorder(List<ISheetRow>? order, List<ISheetRow> selected)
     {
-        if (order == null) return;
+        if (order == null || selected.Count == 0) return;
+        var (left, right) = Range() is { } g ? (g.Left, g.Right) : (0, _columns.Count - 1);
         Reordered?.Invoke(order);
-        Table.SelectedItems.Clear();
-        foreach (var r in selected) Table.SelectedItems.Add(r);
-        if (selected.Count > 0) Table.ScrollIntoView(selected[0], null);
+        Select((order.IndexOf(selected[0]), left), (order.IndexOf(selected[^1]), right));
     }
 
     private void SetUpDrag()
@@ -142,7 +142,7 @@ public partial class SheetGrid : UserControl
             Table.CommitEdit();
             _dragging = row;
             // 選んである複数の行の1つをつかんだら、まとめて動かす
-            if (!Table.SelectedItems.Contains(row)) Table.SelectedItem = row;
+            if (!Selected().Contains(row) && All().IndexOf(row) is var i) Select((i, 0), (i, _columns.Count - 1));
             e.Pointer.Capture(Table);
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
@@ -187,17 +187,9 @@ public partial class SheetGrid : UserControl
         Table.CellEditEnded += (_, e) =>
         {
             if (e.EditAction == DataGridEditAction.Commit)
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { Table.CommitEdit(); Edited?.Invoke(); });
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { Table.CommitEdit(); NotifyEdited(); });
         };
-        Table.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            // セルを書いている途中でも、複数のセルをコピーしてあれば表として貼り付ける
-            if (e is { KeyModifiers: KeyModifiers.Control, Key: Key.V, Source: TextBox box }) { e.Handled = true; PasteInto(box); return; }
-            // それ以外は、いつもどおり文字のコピーにする
-            if (e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox) return;
-            if (e.Key == Key.C) { e.Handled = true; Copy(Selected()); }
-            else if (e.Key == Key.V) { e.Handled = true; Paste(); }
-        }, RoutingStrategies.Tunnel);
+        SetUpSelection();
         // Excel と同じく、セルを選んで文字を打つと書き換えが始まる
         Table.AddHandler(TextInputEvent, (_, e) =>
         {
@@ -223,7 +215,12 @@ public partial class SheetGrid : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == RowsProperty) ShowRows();
+        if (change.Property != RowsProperty) return;
+        // 別のテンプレートの行に入れ替わったら、選んだ範囲を忘れる
+        if (change.OldValue is INotifyCollectionChanged old) old.CollectionChanged -= Rows_CollectionChanged;
+        if (change.NewValue is INotifyCollectionChanged now) now.CollectionChanged += Rows_CollectionChanged;
+        ClearSelection();
+        ShowRows();
     }
 
     private void ShowRows()
@@ -234,22 +231,23 @@ public partial class SheetGrid : UserControl
     }
 
     private List<ISheetRow> All() => (Rows ?? Array.Empty<ISheetRow>()).Cast<ISheetRow>().ToList();
-    private List<ISheetRow> Selected() => All().Where(r => Table.SelectedItems.Contains(r)).ToList();
+    /// <summary>選んだ範囲にある行。</summary>
+    private List<ISheetRow> Selected() => Range() is { } g ? All().Skip(g.Top).Take(g.Bottom - g.Top + 1).ToList() : [];
 
-    private void CopyAll_Click(object? sender, RoutedEventArgs e) => Copy(All());
+    private void CopyAll_Click(object? sender, RoutedEventArgs e) => Copy(All(), _columns.Where(c => c.Copy).ToList(), "行");
     private void Paste_Click(object? sender, RoutedEventArgs e) => Paste();
     private void AddRow_Click(object? sender, RoutedEventArgs e) { Table.CommitEdit(); AddRow?.Invoke(); }
     private void DeleteRows_Click(object? sender, RoutedEventArgs e) { Table.CancelEdit(); DeleteRows?.Invoke(Selected()); }
 
-    private async void Copy(List<ISheetRow> rows)
+    private async void Copy(List<ISheetRow> rows, List<Column> columns, string unit = "")
     {
-        if (rows.Count == 0) return;
+        if (rows.Count == 0 || columns.Count == 0) return;
         try
         {
             Table.CommitEdit();
-            var text = CommentTable.ToExcel(rows.Select(r => _columns.Where(c => c.Copy).Select(c => r.Get(c.Path))));
+            var text = CommentTable.ToExcel(rows.Select(r => columns.Select(c => r.Get(c.Path))));
             await TopLevel.GetTopLevel(this)!.Clipboard!.SetTextAsync(text);
-            Info.Text = $"{rows.Count}行をコピーしました。Excelに貼り付けられます。";
+            Info.Text = (unit.Length > 0 ? $"{rows.Count}行を" : $"{rows.Count}行×{columns.Count}列を") + "コピーしました。Excelに貼り付けられます。";
         }
         catch (Exception ex) { Info.Text = "コピーできませんでした: " + ex.Message; }
     }
@@ -274,15 +272,27 @@ public partial class SheetGrid : UserControl
             if (text.Length == 0) { Info.Text = "貼り付ける文字がありません。Excelでセルをコピーしてください。"; return; }
             if (PasteText?.Invoke(text) is { } message) { Info.Text = message; return; }
             var columns = _columns.Where(c => c.Copy).ToList();
-            var row = Math.Max(0, rows.FindIndex(r => Table.SelectedItems.Contains(r)));
-            var column = Math.Max(0, columns.FindIndex(c => c.Path == Table.CurrentColumn?.Tag as string));
+            var range = Range() ?? (0, 0, 0, 0);
+            var column = Math.Max(0, columns.FindIndex(c => c == _columns[range.Left]));
+            // 1つのセルを広い範囲に貼り付けたら、Excel と同じく全部のセルに入れる
+            if ((range.Bottom > range.Top || range.Right > range.Left) && text.TrimEnd('\r', '\n').IndexOfAny(['\t', '\n']) < 0)
+            {
+                Fill(_ => CommentTable.Clean(text), "に貼り付けました。");
+                return;
+            }
             var (cells, skipped) = SheetPaste.Plan(rows.Select(r => r.Keys).ToList(), columns.Select(c => c.Header).ToList(),
-                columns.Select(c => c.ReadOnly).ToList(), row, column, text, Series);
+                columns.Select(c => c.ReadOnly).ToList(), range.Top, column, text, Series);
             foreach (var (r, c, value) in cells)
                 if (rows[r].CanEdit(columns[c].Path)) rows[r].Set(columns[c].Path, value);
+            if (cells.Count > 0)
+            {
+                int Col(int c) => _columns.IndexOf(columns[c]);
+                _anchor = (cells.Min(c => c.Row), Col(cells.Min(c => c.Column)));
+                _end = (cells.Max(c => c.Row), Col(cells.Max(c => c.Column)));
+            }
             Info.Text = cells.Count == 0 ? "貼り付けられる行がありませんでした。"
                 : $"{cells.Select(c => c.Row).Distinct().Count()}行に貼り付けました。" + (skipped > 0 ? $"入る場所がなかった行: {skipped}" : "");
-            Edited?.Invoke();
+            NotifyEdited();
         }
         catch (Exception ex) { Info.Text = "貼り付けできませんでした: " + ex.Message; }
     }

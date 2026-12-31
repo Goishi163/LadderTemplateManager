@@ -72,13 +72,13 @@ public sealed class TemplateStore
 
     public void SaveSettings(AppSettings s) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(s, Json));
 
-    /// <summary>完成したラダーをCSVに書き出し、そのパスを返す。</summary>
+    /// <summary>ラベルか構造体の定義をCSVに書き出し、そのパスを返す。</summary>
     public string WriteOutput(string templateName, string csv, DateTime now)
     {
         var bad = Path.GetInvalidFileNameChars().Concat("\\/:*?\"<>|").ToHashSet();
         var name = new string(templateName.Select(c => bad.Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray());
         var path = Path.Combine(OutputFolder, $"{name}_{now:yyyyMMdd_HHmmss}.csv");
-        GxWorks3Csv.Write(path, csv);
+        CsvFile.Write(path, csv);
         return path;
     }
 

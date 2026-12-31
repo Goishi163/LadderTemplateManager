@@ -59,17 +59,13 @@ public class LabelTests
         Assert.Equal("ラベル", DeviceGroup.Of("Cyl1.Open").Label);
     }
 
-    private const string FbCsv = "\"FBリスト\"\r\n\"機種情報:\"\t\"RCPU R08\"\r\n\"ステップ番号\"\t\"行間ステートメント\"\t\"命令\"\t\"I/O(デバイス)\"\t\"空欄\"\t\"PIステートメント\"\t\"ノート\"\r\n"
-        + "0\t*;FB BLK START\t\t\t\t\t\r\n0\t\tLD\tinput1\t\t\t\r\n1\t\tOUT\tFB_Counter.IN1\t\t\t\r\n2\t\tFBCALL FbPou (FB_Counter)\t\t\t\t\r\n\t\tIN1 IN:BOOL\t\t\t\t\r\n\t\tOut1 OUT:BOOL\t\t\t\t\r\n"
-        + "12\t\tLD\tFB_Counter.OUT1\t\t\t\r\n13\t\tOUT\toutput1\t\t\t\r\n14\t*;FB BLK END\t\t\t\t\t\r\n14\t\tEND\t\t\t\t\r\n";
+    private const string FbBody = ";*;FB BLK START\nLD input1\nOUT FB_Counter.IN1\nFBCALL FbPou (FB_Counter)\nIN1 IN:BOOL\nOut1 OUT:BOOL\nLD FB_Counter.OUT1\nOUT output1\n;*;FB BLK END";
 
     /// <summary>マニュアル (SH-081214) のファンクションブロックの記載例。</summary>
     [Fact]
-    public void Function_blocks_survive_csv()
+    public void Function_blocks_are_one_circuit()
     {
-        var read = GxWorks3Csv.Read(Encoding.UTF8.GetBytes(FbCsv));
-        Assert.Contains("FBCALL FbPou FB_Counter\nIN1 IN:BOOL\nOut1 OUT:BOOL", Lf(read.Body));
-        var t = Make(read.Body);
+        var t = Make(FbBody);
         Assert.Equal(";*;FB BLK START\nLD {n}\nOUT {m}.IN1\nFBCALL FbPou {m}\nIN1 IN:BOOL\nOut1 OUT:BOOL\nLD {m}.OUT1\nOUT {k}\n;*;FB BLK END", t.Body);
         Assert.Empty(TemplateEngine.FindProblems(t.Body));
         var table = new DeviceTable(t);
@@ -77,11 +73,6 @@ public class LabelTests
         table.Rows.Single(r => r.Key == "{m}").Typed = "FB_2";
         table.Update(PlcSeries.IqR);
         var done = TemplateEngine.Apply(InstructionList.Parse(t.Body), new Dictionary<string, string>(), PlcSeries.IqR, table.Devices);
-        var csv = GxWorks3Csv.Build("a", "RCPU R08", done);
-        Assert.Contains("\"FBCALL FbPou (FB_2)\"", csv);
-        Assert.Contains("\"\"\t\"\"\t\"Out1 OUT:BOOL\"", csv);
-        Assert.Contains("\"*;FB BLK START\"", csv);
-        Assert.Equal(Lf(InstructionList.ToText(done)), Lf(GxWorks3Csv.Read(Encoding.UTF8.GetBytes(csv)).Body));
         var d = LadderDiagram.Create(done, done);
         Assert.Equal(0, d.ErrorCount);
         var box = d.Shapes.Single(s => s.Kind == ShapeKind.FbBox);

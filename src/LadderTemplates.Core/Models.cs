@@ -73,15 +73,8 @@ public sealed class LadderTemplate
 public sealed class AppSettings
 {
     public PlcSeries Series { get; set; } = PlcSeries.IqR;
-    /// <summary>CSV 2行目の機種情報。空ならシリーズごとの代表値を使う。</summary>
-    public string ModuleInfo { get; set; } = "";
-
     /// <summary>左の一覧で閉じてある分類。</summary>
     public List<string> Collapsed { get; set; } = [];
-
-    public string EffectiveModuleInfo =>
-        ModuleInfo.Trim() is { Length: > 0 } s ? s
-        : Series == PlcSeries.IqR ? "RCPU R08" : "FX5CPU FX5U";
 }
 
 public sealed class LadderFormatException(string message) : Exception(message);

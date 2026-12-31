@@ -102,7 +102,5 @@ public class CommentTests
         var text = InstructionList.ToText(Circuit.Join(circuits)).ReplaceLineEndings("\n");
         Assert.Contains("OUT Y0\n;分岐\nLD X1", text);
         Assert.Contains("OUT Y2\nP0", text);
-        // CSV にも行間ステートメントとして出る
-        Assert.Contains("\"分岐\"\t\"\"", GxWorks3Csv.Build("t", "RCPU R08", Circuit.Join(circuits)));
     }
 }

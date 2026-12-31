@@ -20,7 +20,7 @@ public partial class EditViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SourceText), nameof(IsClip), nameof(DiagramNote))] private List<ClipFormat>? _clip;
     private ClipLadder? _ladder;
     public bool IsClip => Clip != null;
-    public string SourceText => Clip != null ? "GX Works3からコピーした回路(直接貼り付けできます)" : "ニモニックで書いた回路(CSVで取り込みます)";
+    public string SourceText => Clip != null ? "GX Works3からコピーした回路(直接貼り付けできます)" : "ニモニックで書いた回路(GX Works3へは貼り付けられません。GX Works3で回路をコピーして貼り付けてください)";
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private LadderDiagram? _diagram;
     public ObservableCollection<DeviceRow> Rows { get; } = [];
@@ -52,7 +52,6 @@ public partial class EditViewModel : ObservableObject
     private DeviceTable _table = new(new());
     // 並べ替えた順番。書き方が変わっても並びを保つよう、デバイスも覚えておく。並べ替えていなければ空
     private List<(string Key, string Device)> _order = [];
-    public string ImportedModuleInfo { get; private set; } = "";
     public string Title { get; }
 
     public EditViewModel(LadderTemplate t, AppSettings settings)
@@ -288,7 +287,7 @@ public partial class EditViewModel : ObservableObject
 
     private string DeviceNameOf(string key) => _table.Rows.FirstOrDefault(r => r.Key == key)?.Device ?? key;
 
-    /// <summary>貼り付けたか取り込んだ回路が使っている種類に、チェックを付ける。付いているチェックは外さない。</summary>
+    /// <summary>貼り付けたた回路が使っている種類に、チェックを付ける。付いているチェックは外さない。</summary>
     private void CheckUses()
     {
         var uses = FindUses();
@@ -482,12 +481,13 @@ public partial class EditViewModel : ObservableObject
         var ladder = new ClipLadder(formats);
         _ladder = ladder;
         Clip = formats;
-        // 前の回路のコメントが、同じ書き方の別のデバイスに付かないようにする
+        // 前の回路のコメントと並び順は、同じ番号のデバイスにだけ引き継ぐ。書き方 (M(n) など) が同じでも、別のデバイスかもしれない
+        RememberComments();
+        RememberOrder();
+        _order = _order.Where(o => o.Device.Length > 0).Select(o => ("", o.Device)).ToList();
         Rows.Clear();
         _commentByKey.Clear();
-        _commentByDevice.Clear();
-        _order.Clear();
-        foreach (var (device, comment) in ladder.Comments) _commentByDevice[device.ToUpperInvariant()] = comment;
+        foreach (var (device, comment) in ladder.Comments.Where(c => c.Comment.Trim().Length > 0)) _commentByDevice[device.ToUpperInvariant()] = comment;
         Body = ladder.Body;
         Refresh(); // 本文が前と同じでも、図は変わっていることがある
         ConvertDevices();
@@ -502,18 +502,6 @@ public partial class EditViewModel : ObservableObject
         Body = body;
         if (Message.Length == 0)
             Message = added.Count > 0 ? $"{added.Count}個の変数を作りました。" : "変数にできるデバイスはありませんでした。";
-    }
-
-    public void ImportCsv(byte[] bytes)
-    {
-        var r = GxWorks3Csv.Read(bytes);
-        ImportedModuleInfo = r.ModuleInfo;
-        _ladder = null;
-        Clip = null;
-        _order.Clear();
-        Body = r.Body;
-        ConvertDevices();
-        CheckUses();
     }
 
     public LadderTemplate? TryBuild(out string error)

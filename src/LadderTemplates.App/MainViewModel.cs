@@ -384,10 +384,4 @@ public partial class MainViewModel : ObservableObject
     /// <summary>出力するファイルの名前。同じタイトルのテンプレートがほかにあれば、どちらかわかるように使うものを付ける。</summary>
     private string OutputName => (Selected!.Template is var t && _all.Any(o => o != t && o.Name == t.Name) ? string.Join('_', t.Uses.Prepend(t.Name)) : t.Name)
         + (UseDevices ? "_実デバイス" : "");
-
-    public string WriteCsv()
-    {
-        var name = Selected!.Template.Name;
-        return Store.WriteOutput(OutputName, GxWorks3Csv.Build(name, Settings.EffectiveModuleInfo, _completed), DateTime.Now);
-    }
 }

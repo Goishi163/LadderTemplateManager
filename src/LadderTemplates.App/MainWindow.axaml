@@ -148,10 +148,11 @@
         <TextBlock Text="{Binding Problem}" Classes="error" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Content="GX Works3へコピー" Classes="accent" IsVisible="{Binding IsClip}" IsEnabled="{Binding IsReady}" Click="CopyClip_Click" />
-          <Button Content="CSVを作成" Classes="accent" IsVisible="{Binding IsText}" IsEnabled="{Binding IsReady}" Click="CopyForGx_Click" />
           <Button Content="ニモニックをコピー" IsEnabled="{Binding IsReady}" Click="CopyListing_Click" />
           <Button Content="出力フォルダを開く" Click="OpenFolder_Click" />
         </StackPanel>
+        <TextBlock Classes="warn" TextWrapping="Wrap" IsVisible="{Binding IsText}"
+                   Text="ニモニックで登録した回路なので、GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーし、「編集」の画面で貼り付けると、貼り付けられるテンプレートになります。" />
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
     </Grid>

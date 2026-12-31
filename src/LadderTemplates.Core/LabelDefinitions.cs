@@ -49,7 +49,7 @@ public static class LabelTable
     /// <summary>GX Works3 のラベルエディタからエクスポートした CSV を読む。</summary>
     public static List<LabelDefinition> ReadCsv(byte[] bytes)
     {
-        var rows = GxWorks3Csv.SplitRows(GxWorks3Csv.Decode(bytes));
+        var rows = CsvFile.SplitRows(CsvFile.Decode(bytes));
         if (!rows.Any(IsHeader)) throw new LadderFormatException("ラベルのCSVではないようです。「ラベル名」と「データ型」の列があるファイルを選んでください。");
         return Read(rows);
     }

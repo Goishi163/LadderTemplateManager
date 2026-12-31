@@ -15,8 +15,6 @@ public partial class SettingsWindow : Window
         _store = store;
         IqF.IsChecked = s.Series == PlcSeries.IqF;
         IqR.IsChecked = s.Series == PlcSeries.IqR;
-        ModuleInfo.Text = s.ModuleInfo;
-        ModuleInfo.Watermark = s.EffectiveModuleInfo;
         Folder.Text = store.TemplateFolder;
         Probe.IsEnabled = GxClipboard.IsSupported;
     }
@@ -24,7 +22,6 @@ public partial class SettingsWindow : Window
     private void Save_Click(object? sender, RoutedEventArgs e) => Close(new AppSettings
     {
         Series = IqR.IsChecked == true ? PlcSeries.IqR : PlcSeries.IqF,
-        ModuleInfo = ModuleInfo.Text?.Trim() ?? "",
     });
 
     private void Cancel_Click(object? sender, RoutedEventArgs e) => Close(null);
