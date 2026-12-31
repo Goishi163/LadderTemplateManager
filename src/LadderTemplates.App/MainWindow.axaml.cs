@@ -11,6 +11,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SideBySide.FitToScreen(this);
+        SideBySide.Fit(LadderScroll, LadderZoom, Ladder);
+        var side = new SideBySide(Panes, Splitter, Side, SideHost, TabHost, LadderScroll, Tabs, LadderTab, InputTab, AssignTab);
+        side.WideChanged += () =>
+        {
+            // ラダーを並べるときは2つの表を上下に、並べないときは左右に置く
+            Inputs.RowDefinitions = new(side.IsWide ? "2*,8,3*" : "*");
+            Inputs.ColumnDefinitions = new(side.IsWide ? "*" : "250,12,*");
+            Grid.SetRow(DeviceSheet, side.IsWide ? 2 : 0);
+            Grid.SetColumn(DeviceSheet, side.IsWide ? 0 : 2);
+        };
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {

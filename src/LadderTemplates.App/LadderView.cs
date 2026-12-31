@@ -38,6 +38,9 @@ public class LadderView : Control
     /// <summary>回路のステートメントを書く場所の、左上と幅。</summary>
     public Rect StatementArea(int circuit) => new(Pad, Pad + Diagram!.Circuits[circuit].Top * Ch, Diagram.Width * Cw, StatementHeight);
 
+    /// <summary>縮める前の図の幅。</summary>
+    public double NaturalWidth => Diagram is { } d ? d.Width * Cw + Pad * 2 : 0;
+
     protected override Size MeasureOverride(Size availableSize) =>
         Diagram is { } d ? new(d.Width * Cw + Pad * 2, d.Height * Ch + Pad * 2) : default;
 

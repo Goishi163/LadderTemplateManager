@@ -14,6 +14,9 @@ public partial class EditWindow : Window
     public EditWindow()
     {
         InitializeComponent();
+        SideBySide.FitToScreen(this);
+        SideBySide.Fit(LadderScroll, LadderZoom, Ladder);
+        _ = new SideBySide(Panes, Splitter, Side, SideHost, TabHost, LadderPane, Tabs, LadderTab, InputTab);
         SetUpStatementBox();
         LabelSheet.PasteText = text => Vm.PasteLabels(text);
         MemberSheet.PasteText = text => Vm.PasteMembers(text);
@@ -27,7 +30,7 @@ public partial class EditWindow : Window
         Opened += (_, _) =>
         {
             _original = Snapshot();
-            // 開いているタブのチェックを外したら、ラダーに戻す
+            // 開いているタブのチェックを外したら、最初のタブに戻す
             Vm.PropertyChanged += (_, _) => { if (Tabs.SelectedItem is TabItem { IsVisible: false }) Tabs.SelectedIndex = 0; };
         };
         Closing += async (_, e) =>
