@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is MainViewModel vm)
@@ -150,6 +151,19 @@ public partial class MainWindow : Window
 
     private async void Settings_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        if (await new SettingsWindow(Vm.Settings, Vm.Store).ShowDialog<AppSettings?>(this) is { } s) { s.Collapsed = Vm.Settings.Collapsed; Vm.ApplySettings(s); }
+        if (await new SettingsWindow(Vm.Settings, Vm.Store).ShowDialog<AppSettings?>(this) is not { } s) return;
+        var folder = s.TemplateFolder.Length > 0 ? s.TemplateFolder : Path.Combine(App.ExeFolder, TemplateLocation.FolderName);
+        var changed = s.TemplateFolder != Vm.Settings.TemplateFolder && !TemplateLocation.IsSame(folder, Vm.Store.TemplateFolder);
+        if (changed && !TemplateLocation.CanWrite(folder))
+        {
+            await Dialogs.Message(this, "保存場所を変えられません", $"このフォルダには書き込めません。別のフォルダを選んでください。\n{folder}");
+            return;
+        }
+        (s.Collapsed, s.LastFolder) = (Vm.Settings.Collapsed, Vm.Settings.LastFolder);
+        Vm.ApplySettings(s);
+        if (!changed) return;
+        var count = TemplateLocation.Count(Vm.Store.TemplateFolder);
+        Vm.ChangeFolder(folder, count > 0 && await Dialogs.Confirm(this, "保存場所の変更",
+            $"いまのテンプレート{count}件を、新しい場所にコピーしますか?\n{folder}\n\nどちらを選んでも、いまの場所のファイルは消えません。新しい場所に同じファイルがあるときは、上書きしません。", "コピーする", "コピーしない"));
     });
 }

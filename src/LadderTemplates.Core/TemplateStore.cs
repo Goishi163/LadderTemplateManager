@@ -15,15 +15,24 @@ public sealed class TemplateStore
     };
 
     public string Root { get; }
-    public string TemplateFolder => Path.Combine(Root, "Templates");
+    public string TemplateFolder { get; private set; }
     public string OutputFolder => Path.Combine(Root, "Output");
     private string SettingsPath => Path.Combine(Root, "settings.json");
 
-    public TemplateStore(string root)
+    /// <param name="root">設定と、書き出したファイルを置くフォルダ</param>
+    /// <param name="templateFolder">テンプレートの保存場所。後から UseFolder で変えられる</param>
+    public TemplateStore(string root, string? templateFolder = null)
     {
         Root = root;
+        TemplateFolder = templateFolder ?? Path.Combine(root, "Templates");
         Directory.CreateDirectory(TemplateFolder);
         Directory.CreateDirectory(OutputFolder);
+    }
+
+    public void UseFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        TemplateFolder = folder;
     }
 
     /// <summary>以前の版が入れた見本のうち、書き換えていないものを消す。</summary>
@@ -64,9 +73,12 @@ public sealed class TemplateStore
 
     public void Delete(LadderTemplate t) => File.Delete(Path.Combine(TemplateFolder, t.Id + ".json"));
 
-    public AppSettings LoadSettings()
+    public AppSettings LoadSettings() => LoadSettings(Root);
+
+    /// <summary>保存場所を決める前に、設定だけを読む。</summary>
+    public static AppSettings LoadSettings(string root)
     {
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new(); }
+        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path.Combine(root, "settings.json")), Json) ?? new(); }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
     }
 

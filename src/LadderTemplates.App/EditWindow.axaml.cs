@@ -56,7 +56,7 @@ public partial class EditWindow : Window
             var formats = GxClipboard.Read(this);
             _ = new ClipLadder(formats); // 置き換えを聞く前に、読めることを確かめる
             if (Vm.Body.Trim().Length > 0 &&
-                !await Dialogs.Confirm(this, "貼り付け", "いまの回路を、コピーした回路で置き換えます。同じ番号のデバイスのコメントは残ります。" + (InstructionList.Parse(Vm.Body).Any(l => l.IsStatement) ? "\n注意: このアプリで入れた行間ステートメントは消えます。" : ""), "置き換える")) return;
+                !await Dialogs.Confirm(this, "貼り付け", "いまの回路を、コピーした回路で置き換えます。同じ番号のデバイスのコメントは残ります。" + (InstructionList.Parse(Vm.Body).Any(l => l.IsStatement) ? "\n注意: いまの行間ステートメントは、コピーした回路のものに置き換わります。" : ""), "置き換える")) return;
             Vm.PasteClip(formats);
         }
         catch (Exception ex) { await Dialogs.Message(this, "貼り付けできませんでした", ex.Message); }

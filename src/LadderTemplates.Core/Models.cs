@@ -75,6 +75,10 @@ public sealed class AppSettings
     public PlcSeries Series { get; set; } = PlcSeries.IqR;
     /// <summary>左の一覧で閉じてある分類。</summary>
     public List<string> Collapsed { get; set; } = [];
+    /// <summary>テンプレートの保存場所。空なら、EXE と同じフォルダの「テンプレート」。</summary>
+    public string TemplateFolder { get; set; } = "";
+    /// <summary>前回使った保存場所。EXE を別のフォルダに置き直したときに、そこから引き継ぐ。</summary>
+    public string LastFolder { get; set; } = "";
 }
 
 public sealed class LadderFormatException(string message) : Exception(message);

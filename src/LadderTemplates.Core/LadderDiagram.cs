@@ -126,36 +126,114 @@ public sealed partial class LadderDiagram
     }
 
     /// <summary>1セル。Line が null なら、Other の文字 (空なら横線) を出す。</summary>
-    public sealed record GridCell(int Row, int Column, LadderLine? Line, LadderLine? Raw, string Other);
+    public sealed record GridCell(int Row, int Column, LadderLine? Line, LadderLine? Raw, string Other, bool IsOutput = false, int Span = 1);
+    /// <summary>GX Works3 のセルの並び。VLines は、そのセルの左端から1つ上の行までの縦線。</summary>
+    public sealed record Grid(List<GridCell> Cells, List<(int Column, int Row)> VLines)
+    {
+        /// <summary>左端の列は、ポインタなどがなければ空いている。</summary>
+        public int First => Cells.Select(c => c.Column).DefaultIfEmpty(0).Min();
+        public int Rows => Math.Max(1, Cells.Select(c => c.Row).Concat(VLines.Select(v => v.Row)).DefaultIfEmpty(0).Max() + 1);
+        /// <summary>出力を除いた列の数。</summary>
+        public int Contacts => Math.Max(Cells.Where(c => !c.IsOutput).Select(c => c.Column + c.Span - First).DefaultIfEmpty(0).Max(),
+            Cells.Where(c => c.IsOutput).Select(c => c.Column - First).DefaultIfEmpty(0).Max());
+    }
+    public sealed record FbPart(string Type, string Instance, List<(string Name, Grid? Grid)> Inputs, List<(string Name, Grid? Grid)> Outputs);
+    /// <param name="Part">Grid、FbPart、図にできないものを表す文字、または null (ステートメントだけ)</param>
+    public sealed record Section(List<string> Statements, object? Part);
 
     /// <summary>GX Works3 のセルの並びをそのまま図にする。</summary>
-    public static LadderDiagram CreateGrid(IEnumerable<GridCell> cells, Func<LadderLine, string>? describe = null)
+    public static LadderDiagram CreateSections(IEnumerable<Section> sections, Func<LadderLine, string>? describe = null)
     {
         describe ??= _ => "";
-        var list = cells.ToList();
+        const double fbWidth = 3;
+        var list = sections.ToList();
+        static int Widest(List<(string, Grid? Grid)> pins) => pins.Select(p => p.Grid?.Contacts ?? 0).DefaultIfEmpty(0).Max();
         var d = new LadderDiagram
         {
-            Width = list.Count == 0 ? 0 : list.Max(c => c.Column) + 1.5,
-            Height = list.Count == 0 ? 0 : list.Max(c => c.Row) + 1,
+            Width = Math.Max(5, list.Select(s => s.Part switch
+            {
+                Grid g => g.Contacts,
+                FbPart f => Widest(f.Inputs) + fbWidth + 0.4 + Widest(f.Outputs),
+                _ => 0.0,
+            }).DefaultIfEmpty(0).Max() + 0.4) + OutputWidth,
         };
-        foreach (var c in list)
+        double y = 0;
+        foreach (var s in list)
         {
-            // 最後の列 (出力) は文字が長いので少し広くする
-            double right = c.Column + 1.5 == d.Width ? d.Width : c.Column + 1;
+            var top = y;
+            foreach (var text in s.Statements)
+            {
+                d.Shapes.Add(new(ShapeKind.Statement, 0, y, d.Width, y + 0.5, text));
+                y += 0.5;
+            }
+            var start = y;
+            switch (s.Part)
+            {
+                case Grid g:
+                    d.DrawGrid(g, 0, y, describe);
+                    y += g.Rows;
+                    break;
+                case FbPart f:
+                    double x1 = Widest(f.Inputs) + 0.2, x2 = x1 + fbWidth, boxTop = y;
+                    y += 0.4;
+                    double Pins(List<(string Name, Grid? Grid)> pins, bool input)
+                    {
+                        var py = y;
+                        foreach (var (name, grid) in pins)
+                        {
+                            // 端子の文字は、つないだ線と同じ高さに置く
+                            d.Shapes.Add(new(input ? ShapeKind.FbInput : ShapeKind.FbOutput, x1, py + 0.325, x2, py + 0.675, name));
+                            if (grid != null)
+                            {
+                                d.DrawGrid(grid, input ? 0 : x2, py, describe);
+                                if (input && grid.Cells.Count > 0) d.Wire(grid.Contacts, py, x1, py);
+                            }
+                            py += grid?.Rows ?? 1;
+                        }
+                        return py;
+                    }
+                    var bottom = Math.Max(y + 0.4, Math.Max(Pins(f.Inputs, true), Pins(f.Outputs, false)));
+                    d.Shapes.Add(new(ShapeKind.FbBox, x1, boxTop + 0.05, x2, bottom, f.Type, f.Instance));
+                    y = bottom + 0.1;
+                    break;
+                case string text:
+                    d.Shapes.Add(new(ShapeKind.Error, 0, y, d.Width, y + 1, $"{text}: 図にできない部品です。コピーしたときのまま貼り付けます。"));
+                    y += 1;
+                    break;
+            }
+            if (y > start) d.Rails(start, y);
+            d.Circuits.Add((top, y));
+        }
+        d.Height = y;
+        return d;
+    }
+
+    private void DrawGrid(Grid grid, double left, double top, Func<LadderLine, string> describe)
+    {
+        double X(int column) => left + column - grid.First;
+        foreach (var (column, row) in grid.VLines) Wire(X(column), top + row - 1, X(column), top + row);
+        foreach (var c in grid.Cells)
+        {
+            double x = X(c.Column), y = top + c.Row, right = x + c.Span;
+            if (c.IsOutput)
+            {
+                // 出力は右端にそろえる
+                Wire(x, y, Width - OutputWidth, y);
+                (x, right) = (Width - OutputWidth, Width);
+            }
             if (c.Line is not { } line)
             {
-                if (c.Other.Length == 0) d.Shapes.Add(new(ShapeKind.Line, c.Column, c.Row + 0.5, right, c.Row + 0.5));
-                else d.Shapes.Add(new(ShapeKind.Statement, c.Column, c.Row + 0.25, d.Width, c.Row + 0.75, c.Other));
+                if (c.Other.Length == 0) Wire(x, y, right, y);
+                else Shapes.Add(new(ShapeKind.Statement, x, y + 0.25, Width, y + 0.75, c.Other));
                 continue;
             }
             var args = string.Join(' ', line.Args);
             var (kind, text) = ClassifyContact(line.Mnemonic) is { Kind: not (ShapeKind.Compare or ShapeKind.Inline) } contact
                 ? (contact.Kind, args)
-                : line.Mnemonic == "OUT" && line.Args.Count == 1 ? (ShapeKind.Coil, args) : (ShapeKind.Box, line.ToString());
-            d.Shapes.Add(new(kind, c.Column, c.Row, right, c.Row + 1, text, describe(c.Raw!)));
+                : line.Mnemonic == "OUT" && line.Args.Count == 1 ? (ShapeKind.Coil, args)
+                : (ShapeKind.Box, line.Mnemonic == ClipLadder.PinValue ? args : (line with { Note = "" }).ToString());
+            Shapes.Add(new(kind, x, y, right, y + 1, text, describe(c.Raw!)));
         }
-        if (d.Height > 0) d.Rails(0, d.Height);
-        return d;
     }
 
     private static bool StartsBlock(string op) => op.StartsWith("LD") && ClassifyContact(op) != null;
@@ -180,6 +258,8 @@ public sealed partial class LadderDiagram
         }
         return i;
     }
+
+    internal static bool IsContact(string op) => ClassifyContact(op) != null;
 
     /// <summary>ビットだけを指定できる接点の命令か。</summary>
     internal static bool IsBitContact(string op) => ClassifyContact(op) is { Kind: not ShapeKind.Compare };

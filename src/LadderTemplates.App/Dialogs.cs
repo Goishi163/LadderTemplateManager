@@ -9,7 +9,7 @@ public static class Dialogs
 {
     public static Task Message(Window owner, string title, string text) => Show(owner, title, text, "閉じる", null);
 
-    public static Task<bool> Confirm(Window owner, string title, string text, string yes) => Show(owner, title, text, yes, "キャンセル");
+    public static Task<bool> Confirm(Window owner, string title, string text, string yes, string no = "キャンセル") => Show(owner, title, text, yes, no);
 
     private static async Task<bool> Show(Window owner, string title, string text, string yes, string? no)
     {

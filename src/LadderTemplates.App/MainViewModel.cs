@@ -90,12 +90,36 @@ public partial class MainViewModel : ObservableObject
     public bool IsText => Selected?.IsClip == false;
     public string SeriesText => "機種: " + (Settings.Series == PlcSeries.IqF ? "iQ-F (FX5)、X/Yは8進数" : "iQ-R、X/Yは16進数");
 
-    public MainViewModel(TemplateStore store)
+    /// <summary>起動したときに、画面を出して伝えること。</summary>
+    public string StartupMessage { get; } = "";
+
+    public MainViewModel(TemplateStore store, TemplateLocation? location = null)
     {
         Store = store;
         Settings = store.LoadSettings();
         store.RemoveSamples();
         Reload(null);
+        if (location == null) return;
+        if (location.IsImportant) StartupMessage = location.Message;
+        else if (location.Message.Length > 0) Status = location.Message;
+        RememberFolder();
+    }
+
+    private void RememberFolder()
+    {
+        if (Settings.LastFolder == Store.TemplateFolder) return;
+        Settings.LastFolder = Store.TemplateFolder;
+        try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>保存場所を変える。前の場所のファイルは消さない。</summary>
+    public void ChangeFolder(string folder, bool copy)
+    {
+        var count = copy ? TemplateLocation.CopyMissing(Store.TemplateFolder, folder) : 0;
+        Store.UseFolder(folder);
+        RememberFolder();
+        Reload(null);
+        Status = $"保存場所を変えました: {folder}" + (copy ? $" ({count}件をコピーしました)" : "");
     }
 
     public void Reload(string? selectId)

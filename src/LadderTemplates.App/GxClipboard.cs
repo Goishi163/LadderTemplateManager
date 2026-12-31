@@ -26,7 +26,7 @@ public static class GxClipboard
 
     public static bool IsSupported => OperatingSystem.IsWindows();
 
-    public static bool HasLadder => IsSupported && IsClipboardFormatAvailable(RegisterClipboardFormatW(ClipLadder.CellsFormat));
+    public static bool HasLadder => IsSupported && new[] { ClipLadder.BlocksFormat, ClipLadder.CellsFormat }.Any(f => IsClipboardFormatAvailable(RegisterClipboardFormatW(f)));
 
     /// <summary>GX Works3 が入れた形式だけを読む。ほかのアプリのデータは読まない。</summary>
     public static List<ClipFormat> Read(Window owner)

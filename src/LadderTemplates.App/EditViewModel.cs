@@ -107,15 +107,21 @@ public partial class EditViewModel : ObservableObject
     private int _editing = -1;
     private string _editText = "";
     public bool IsEditingStatement => _editing >= 0;
-    public string DiagramNote => IsClip
-        ? "GX Works3からコピーした回路には、まだステートメントを入力できません。実際のデータで形を確かめてから対応します。"
+    public string DiagramNote => _ladder?.HasStatements == false
+        ? "回路の一部だけをコピーしたデータなので、行間ステートメントは入力できません。入れるときは、GX Works3で回路を丸ごと選んでコピーしてください。"
         : "回路をダブルクリックすると、上に行間ステートメントを入力できます。Enterで確定、Shift+Enterで行を追加、Escで取り消します。";
+
+    private List<Circuit> SplitCircuits()
+    {
+        var lines = InstructionList.Parse(Body);
+        return _ladder != null ? _ladder.Split(lines) ?? [] : Circuit.Split(lines);
+    }
 
     /// <summary>回路のステートメントの入力を始め、いまの文字を返す。入力できなければ null。</summary>
     public string? StartStatement(int circuit)
     {
-        var circuits = Circuit.Split(InstructionList.Parse(Body));
-        if (_ladder != null || circuit < 0 || circuit >= circuits.Count) return null;
+        var circuits = SplitCircuits();
+        if (_ladder?.HasStatements == false || circuit < 0 || circuit >= circuits.Count) return null;
         _editing = circuit;
         PreviewStatement(string.Join("\n", circuits[circuit].Statements));
         return _editText;
@@ -133,7 +139,7 @@ public partial class EditViewModel : ObservableObject
     {
         if (!IsEditingStatement) return;
         var lines = InstructionList.Parse(Body);
-        var body = InstructionList.ToText(Circuit.SetStatements(lines, _editing, _editText.Split('\n')));
+        var body = InstructionList.ToText(Circuit.SetStatements(SplitCircuits(), _editing, _editText.Split('\n')));
         _editing = -1;
         if (commit && body != InstructionList.ToText(lines)) Body = body;
         else Draw();
@@ -393,7 +399,7 @@ public partial class EditViewModel : ObservableObject
     private void Draw()
     {
         var lines = InstructionList.Parse(Body);
-        if (IsEditingStatement) lines = Circuit.SetStatements(lines, _editing, _editText.Split('\n'), keepBlank: true);
+        if (IsEditingStatement) lines = Circuit.SetStatements(SplitCircuits(), _editing, _editText.Split('\n'), keepBlank: true);
         string Describe(LadderLine line) => DeviceRow.Describe(line, Rows);
         Diagram = _ladder?.CreateDiagram(lines, lines, Describe) ?? LadderDiagram.Create(lines, lines, Describe);
     }

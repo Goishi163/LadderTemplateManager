@@ -33,10 +33,13 @@ public sealed record Circuit(List<string> Statements, List<LadderLine> Lines)
     }
 
     /// <summary>1つの回路のステートメントを差し替える。keepBlank なら、入力中の図のために空の行も残す。</summary>
-    public static List<LadderLine> SetStatements(IReadOnlyList<LadderLine> lines, int index, IEnumerable<string> statements, bool keepBlank = false)
+    public static List<LadderLine> SetStatements(IReadOnlyList<LadderLine> lines, int index, IEnumerable<string> statements, bool keepBlank = false) =>
+        SetStatements(Split(lines), index, statements, keepBlank);
+
+    public static List<LadderLine> SetStatements(IReadOnlyList<Circuit> source, int index, IEnumerable<string> statements, bool keepBlank = false)
     {
-        var circuits = Split(lines);
-        if (index < 0 || index >= circuits.Count) return [.. lines];
+        var circuits = source.ToList();
+        if (index < 0 || index >= circuits.Count) return Join(circuits);
         circuits[index] = circuits[index] with { Statements = statements.Select(s => s.Trim()).ToList() };
         return keepBlank ? circuits.SelectMany(c => c.Statements.Select(s => new LadderLine(0, "", [], s)).Concat(c.Lines)).ToList() : Join(circuits);
     }

@@ -13,10 +13,24 @@ internal sealed class NrbfDocument
     public abstract class Node { public int Start, End; }
     public sealed class Text : Node { public int Id; public string Value = ""; }
     public sealed class Ref : Node { public int Id; }
-    public sealed class Obj { public string ClassName = ""; public readonly Dictionary<string, object?> Members = []; }
+    public sealed class Span : Node;
+    public sealed class Obj
+    {
+        public string ClassName = "";
+        public readonly Dictionary<string, object?> Members = [];
+        /// <summary>それぞれのメンバーの値が始まる位置。</summary>
+        public readonly Dictionary<string, int> Positions = [];
+        /// <summary>型の説明を持つオブジェクトの番号。同じ型のオブジェクトを足すときに使う。</summary>
+        public int ClassId;
+        public int LibraryId;
+    }
+    /// <summary>2次元の配列 (CopyPasteCell[,] など)。並びは Items[i * Lengths[1] + j]。</summary>
+    public sealed record Grid(int[] Lengths, object?[] Items);
+    /// <summary>1次元の配列の、数が書いてある位置と、中身の範囲。</summary>
+    public sealed record ArraySpan(int LengthAt, int Start, int End);
 
     private sealed record MemberType(int Kind, int Primitive);
-    private sealed record ClassInfo(string Name, string[] Members, MemberType[] Types);
+    private sealed record ClassInfo(string Name, string[] Members, MemberType[] Types, int Id, int LibraryId);
     private sealed record NullRun(int Count);
 
     // 壊れたデータで止まらないための上限
@@ -30,9 +44,14 @@ internal sealed class NrbfDocument
     private readonly int _rootId;
     private int _depth, _items;
 
+    public Dictionary<object, ArraySpan> Arrays { get; } = new(ReferenceEqualityComparer.Instance);
+    /// <summary>終わりの印の位置。オブジェクトを足すときは、この前に入れる。</summary>
+    public int EndAt => (int)_r.BaseStream.Position - 1;
+
     public List<Text> Texts { get; } = [];
-    /// <summary>使われていない番号。新しい文字列を足すときに使う。</summary>
-    public int NextId => _objects.Keys.DefaultIfEmpty(0).Max() + 1;
+    /// <summary>使われていない番号。新しいオブジェクトを足すときに使う。
+    /// Guid などの値型には負の番号が付いていて、読む側 (BinaryFormatter) はその符号を外した番号で登録するので、絶対値で避ける。</summary>
+    public int NextId => _objects.Keys.Select(Math.Abs).DefaultIfEmpty(0).Max() + 1;
 
     public NrbfDocument(byte[] data)
     {
@@ -61,7 +80,7 @@ internal sealed class NrbfDocument
     {
         var output = new MemoryStream();
         var pos = 0;
-        foreach (var (target, record) in edits.OrderBy(e => e.Target.Start))
+        foreach (var (target, record) in edits.OrderBy(e => e.Target.Start).ThenBy(e => e.Target.End))
         {
             output.Write(_data, pos, target.Start - pos);
             output.Write(record);
@@ -101,7 +120,7 @@ internal sealed class NrbfDocument
                     case 4 or 5: // SystemClass / Class WithMembersAndTypes
                     {
                         var id = _r.ReadInt32();
-                        return ReadMembers(id, ReadClassInfo(type == 5));
+                        return ReadMembers(id, ReadClassInfo(type == 5, id));
                     }
                     case 6: // BinaryObjectString
                     {
@@ -120,13 +139,16 @@ internal sealed class NrbfDocument
                     case 14: return new NullRun(_r.ReadInt32());
                     case 15: // ArraySinglePrimitive
                     {
-                        int id = _r.ReadInt32(), length = _r.ReadInt32();
-                        return ReadArray(id, length, new(0, _r.ReadByte()));
+                        var id = _r.ReadInt32();
+                        var at = (int)_r.BaseStream.Position;
+                        var length = _r.ReadInt32();
+                        return ReadArray(id, length, new(0, _r.ReadByte()), at);
                     }
                     case 16 or 17: // ArraySingleObject / String
                     {
                         var id = _r.ReadInt32();
-                        return ReadArray(id, _r.ReadInt32(), new(2, 0));
+                        var at = (int)_r.BaseStream.Position;
+                        return ReadArray(id, _r.ReadInt32(), new(2, 0), at);
                     }
                     default: throw new FormatException($"読めない記録があります(種類 {type})");
                 }
@@ -135,7 +157,7 @@ internal sealed class NrbfDocument
         finally { _depth--; }
     }
 
-    private ClassInfo ReadClassInfo(bool hasLibrary)
+    private ClassInfo ReadClassInfo(bool hasLibrary, int id)
     {
         var name = _r.ReadString();
         var members = new string[CheckCount(_r.ReadInt32())];
@@ -144,8 +166,7 @@ internal sealed class NrbfDocument
         for (var i = 0; i < kinds.Length; i++) kinds[i] = _r.ReadByte();
         var types = new MemberType[kinds.Length];
         for (var i = 0; i < kinds.Length; i++) types[i] = ReadType(kinds[i]);
-        if (hasLibrary) _r.ReadInt32();
-        return new(name, members, types);
+        return new(name, members, types, id, hasLibrary ? _r.ReadInt32() : 0);
     }
 
     private MemberType ReadType(int kind)
@@ -163,10 +184,14 @@ internal sealed class NrbfDocument
 
     private Obj ReadMembers(int id, ClassInfo info)
     {
-        var obj = new Obj { ClassName = info.Name };
+        var obj = new Obj { ClassName = info.Name, ClassId = info.Id, LibraryId = info.LibraryId };
         _objects[id] = obj;
         _classes[id] = info;
-        for (var i = 0; i < info.Members.Length; i++) obj.Members[info.Members[i]] = ReadValue(info.Types[i]);
+        for (var i = 0; i < info.Members.Length; i++)
+        {
+            obj.Positions[info.Members[i]] = (int)_r.BaseStream.Position;
+            obj.Members[info.Members[i]] = ReadValue(info.Types[i]);
+        }
         return obj;
     }
 
@@ -180,15 +205,20 @@ internal sealed class NrbfDocument
     private object ReadBinaryArray()
     {
         int id = _r.ReadInt32(), shape = _r.ReadByte(), rank = _r.ReadInt32();
-        if (shape > 1 || rank != 1) throw new FormatException("対応していない配列です");
+        if (shape > 2 || rank is < 1 or > 2 || rank == 2 != (shape == 2)) throw new FormatException("対応していない配列です");
+        var at = (int)_r.BaseStream.Position;
         var length = _r.ReadInt32();
-        return ReadArray(id, length, ReadType(_r.ReadByte()));
+        if (rank == 1) return ReadArray(id, length, ReadType(_r.ReadByte()), at);
+        var second = _r.ReadInt32();
+        if (length < 0 || second < 0 || (long)length * second > MaxItems) throw new FormatException("数が大きすぎます");
+        return _objects[id] = new Grid([length, second], (object?[])ReadArray(id, length * second, ReadType(_r.ReadByte()), at));
     }
 
-    private object ReadArray(int id, int length, MemberType t)
+    private object ReadArray(int id, int length, MemberType t, int lengthAt)
     {
         CheckCount(length);
         var items = new List<object?>();
+        var start = (int)_r.BaseStream.Position;
         while (items.Count < length)
         {
             var v = ReadValue(t);
@@ -196,7 +226,9 @@ internal sealed class NrbfDocument
             if (run.Count < 1 || run.Count > length - items.Count) throw new FormatException("配列の数が合いません");
             for (var i = 0; i < run.Count; i++) items.Add(null);
         }
-        return _objects[id] = items.ToArray();
+        var array = items.ToArray();
+        Arrays[array] = new(lengthAt, start, (int)_r.BaseStream.Position);
+        return _objects[id] = array;
     }
 
     private int CheckCount(int count)

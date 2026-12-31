@@ -192,7 +192,7 @@ public class ClipTests
         var d = clip.CreateDiagram(lines, lines);
         Assert.Equal(3, d.Height);
         Assert.Equal(5, d.Shapes.Count(s => s.Kind is ShapeKind.NormallyOpen or ShapeKind.NormallyClosed));
-        Assert.Equal(4, d.Shapes.Count(s => s.Kind == ShapeKind.Line && s.Y == s.Y2));
+        Assert.Equal(7, d.Shapes.Count(s => s.Kind == ShapeKind.Line && s.Y == s.Y2));
     }
 
     [Fact]

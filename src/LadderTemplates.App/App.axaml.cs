@@ -13,11 +13,20 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // 保存先は環境変数で変更できる (共有フォルダを使う場合など)
-            var root = Environment.GetEnvironmentVariable("LADDER_TEMPLATE_DIR") is { Length: > 0 } dir ? dir
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LadderTemplates");
-            desktop.MainWindow = new MainWindow { DataContext = new MainViewModel(new TemplateStore(root)) };
+            // 環境変数を設定すると、テンプレートも設定もすべてその中に置く (確認用)
+            var dir = Environment.GetEnvironmentVariable("LADDER_TEMPLATE_DIR");
+            desktop.MainWindow = new MainWindow { DataContext = string.IsNullOrEmpty(dir) ? Create() : new MainViewModel(new TemplateStore(dir)) };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    public static string ExeFolder => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+
+    private static MainViewModel Create()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LadderTemplates");
+        var s = TemplateStore.LoadSettings(root);
+        var location = TemplateLocation.Resolve(ExeFolder, root, s.TemplateFolder, s.LastFolder, Path.GetTempPath());
+        return new MainViewModel(new TemplateStore(root, location.Folder), location);
     }
 }
