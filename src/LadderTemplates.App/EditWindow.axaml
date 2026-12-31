@@ -25,7 +25,7 @@
     </WrapPanel>
 
     <Grid Name="Panes" Grid.Row="2" ColumnDefinitions="1*,10,1.35*">
-      <Border Classes="panel" ClipToBounds="True">
+      <Border Name="Left" Classes="panel" ClipToBounds="True">
         <TabControl Name="Tabs" Padding="0">
           <TabItem Name="InputTab" Header="デバイス" FontSize="14">
             <app:SheetGrid Title="デバイス" Margin="10,6,10,8" CanMoveRows="True" Reordered="Rows_Reordered" Edited="Sheet_Edited" Rows="{Binding Rows}" Series="{Binding Series}"

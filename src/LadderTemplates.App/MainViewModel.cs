@@ -80,7 +80,7 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<ReplaceRow> Replaces { get; } = [];
 
     [ObservableProperty] private string _search = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(IsClip), nameof(IsText))] private TemplateItem? _selected;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(ShowsList), nameof(IsClip), nameof(IsText))] private TemplateItem? _selected;
     [ObservableProperty] private LadderDiagram? _diagram;
     [ObservableProperty] private string _listing = "";
     [ObservableProperty] private bool _isReady;
@@ -108,6 +108,20 @@ public partial class MainViewModel : ObservableObject
         if (location.IsImportant) StartupMessage = location.Message;
         else if (location.Message.Length > 0) Status = location.Message;
         RememberFolder();
+    }
+
+    // 左の一覧と表を隠す。次に起動したときのために覚えておく
+    public bool HidesList { get => Settings.HidesList; set { if (value != Settings.HidesList) { Settings.HidesList = value; ViewChanged(); } } }
+    public bool HidesTable { get => Settings.HidesTable; set { if (value != Settings.HidesTable) { Settings.HidesTable = value; ViewChanged(); } } }
+    /// <summary>テンプレートを選んでいないときは、隠していても一覧を出す。</summary>
+    public bool ShowsList => !HidesList || !HasSelection;
+    public string ListButtonText => HidesList ? "▶ 一覧を出す" : "◀ 一覧を隠す";
+    public string TableButtonText => HidesTable ? "▶ 表を出す" : "◀ 表を隠す";
+
+    private void ViewChanged()
+    {
+        foreach (var name in new[] { nameof(HidesList), nameof(HidesTable), nameof(ShowsList), nameof(ListButtonText), nameof(TableButtonText) }) OnPropertyChanged(name);
+        try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private void RememberFolder()

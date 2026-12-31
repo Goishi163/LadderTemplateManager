@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LadderTemplates.App" x:Class="LadderTemplates.App.MainWindow" x:DataType="app:MainViewModel"
         Title="ラダーテンプレート管理" Width="1440" Height="860" MinWidth="900" MinHeight="560" Background="#F3F5F7">
-  <Grid ColumnDefinitions="320,*" Margin="12">
-    <Grid RowDefinitions="Auto,*,Auto" Margin="0,0,12,0">
+  <Grid ColumnDefinitions="Auto,*" Margin="12">
+    <Grid RowDefinitions="Auto,*,Auto" Width="308" Margin="0,0,12,0" IsVisible="{Binding ShowsList}">
       <TextBox Text="{Binding Search}" Watermark="テンプレートを検索" />
       <Border Grid.Row="1" Classes="panel" Margin="0,8" ClipToBounds="True">
         <TreeView Name="Tree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent"
@@ -68,13 +68,17 @@
             <RadioButton Content="ラベルのまま" GroupName="Output" IsChecked="{Binding UseLabels}" />
             <RadioButton Content="実デバイス" GroupName="Output" IsChecked="{Binding UseDevices}" />
           </StackPanel>
-          <TextBlock Text="{Binding Selected.Template.Name, FallbackValue=''}" Classes="heading" TextTrimming="CharacterEllipsis" />
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,0">
+            <Button Content="{Binding ListButtonText}" Padding="8,3" Width="104" HorizontalContentAlignment="Center" Click="ToggleList_Click" />
+            <Button Name="TableButton" Content="{Binding TableButtonText}" Padding="8,3" Width="104" HorizontalContentAlignment="Center" Click="ToggleTable_Click" />
+          </StackPanel>
+          <TextBlock Text="{Binding Selected.Template.Name, FallbackValue=''}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </DockPanel>
         <TextBlock Text="{Binding Selected.Template.Description, FallbackValue=''}" TextWrapping="Wrap" Foreground="#444" />
       </StackPanel>
 
       <Grid Name="Panes" Grid.Row="1" ColumnDefinitions="1*,10,1.35*" Margin="0,8,0,0">
-        <Border Classes="panel" ClipToBounds="True">
+        <Border Name="Left" Classes="panel" ClipToBounds="True">
           <TabControl Name="Tabs" Padding="0">
             <TabItem Name="InputTab" Header="デバイス入力" FontSize="14">
               <Grid RowDefinitions="Auto,*" Margin="10,6,10,8">

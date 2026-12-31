@@ -79,6 +79,10 @@ public sealed class AppSettings
     public string TemplateFolder { get; set; } = "";
     /// <summary>前回使った保存場所。EXE を別のフォルダに置き直したときに、そこから引き継ぐ。</summary>
     public string LastFolder { get; set; } = "";
+    /// <summary>左のテンプレートの一覧を隠している。</summary>
+    public bool HidesList { get; set; }
+    /// <summary>ラダーの左の、番号を入れる表を隠している。</summary>
+    public bool HidesTable { get; set; }
 }
 
 public sealed class LadderFormatException(string message) : Exception(message);

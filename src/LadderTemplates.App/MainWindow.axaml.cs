@@ -13,7 +13,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         SideBySide.FitToScreen(this);
         SideBySide.Fit(LadderScroll, LadderZoom, Ladder);
-        var side = new SideBySide(Panes, Splitter, Side, SideHost, TabHost, LadderScroll, Tabs, LadderTab, InputTab, AssignTab);
+        var side = new SideBySide(Panes, Left, Splitter, Side, SideHost, TabHost, LadderScroll, Tabs, LadderTab, InputTab, AssignTab);
         side.WideChanged += () =>
         {
             // ラダーを並べるときは2つの表を上下に、並べないときは左右に置く
@@ -21,16 +21,23 @@ public partial class MainWindow : Window
             Inputs.ColumnDefinitions = new(side.IsWide ? "*" : "250,12,*");
             Grid.SetRow(DeviceSheet, side.IsWide ? 2 : 0);
             Grid.SetColumn(DeviceSheet, side.IsWide ? 0 : 2);
+            TableButton.IsVisible = side.IsWide; // 並べないときはタブで切り替えるので、隠す必要がない
         };
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is MainViewModel vm)
-                vm.PropertyChanged += (_, e) =>
+            if (DataContext is not MainViewModel vm) return;
+            side.HidesLeft = vm.HidesTable;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(vm.HidesTable)) side.HidesLeft = vm.HidesTable;
+                if (e.PropertyName == nameof(vm.UseDevices) && vm.UseDevices)
                 {
-                    if (e.PropertyName == nameof(vm.UseDevices) && vm.UseDevices) Tabs.SelectedItem = AssignTab;
-                    else if (Tabs.SelectedItem is TabItem { IsVisible: false }) Tabs.SelectedIndex = 0;
-                };
+                    vm.HidesTable = false; // 割り付けを入力できるようにする
+                    Tabs.SelectedItem = AssignTab;
+                }
+                else if (Tabs.SelectedItem is TabItem { IsVisible: false }) Tabs.SelectedIndex = 0;
+            };
         };
     }
 
@@ -76,6 +83,8 @@ public partial class MainWindow : Window
         menu.ShowAt((Control)sender!);
     }
 
+    private void ToggleList_Click(object? sender, RoutedEventArgs e) => Vm.HidesList = !Vm.HidesList;
+    private void ToggleTable_Click(object? sender, RoutedEventArgs e) => Vm.HidesTable = !Vm.HidesTable;
     private void AddReplace_Click(object? sender, RoutedEventArgs e) => Vm.AddReplace();
 
     /// <summary>分類は、名前を押しても開閉する。</summary>
@@ -172,7 +181,7 @@ public partial class MainWindow : Window
             await Dialogs.Message(this, "保存場所を変えられません", $"このフォルダには書き込めません。別のフォルダを選んでください。\n{folder}");
             return;
         }
-        (s.Collapsed, s.LastFolder) = (Vm.Settings.Collapsed, Vm.Settings.LastFolder);
+        (s.Collapsed, s.LastFolder, s.HidesList, s.HidesTable) = (Vm.Settings.Collapsed, Vm.Settings.LastFolder, Vm.Settings.HidesList, Vm.Settings.HidesTable);
         Vm.ApplySettings(s);
         if (!changed) return;
         var count = TemplateLocation.Count(Vm.Store.TemplateFolder);

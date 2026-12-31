@@ -16,7 +16,7 @@ public partial class EditWindow : Window
         InitializeComponent();
         SideBySide.FitToScreen(this);
         SideBySide.Fit(LadderScroll, LadderZoom, Ladder);
-        _ = new SideBySide(Panes, Splitter, Side, SideHost, TabHost, LadderPane, Tabs, LadderTab, InputTab);
+        _ = new SideBySide(Panes, Left, Splitter, Side, SideHost, TabHost, LadderPane, Tabs, LadderTab, InputTab);
         SetUpStatementBox();
         LabelSheet.PasteText = text => Vm.PasteLabels(text);
         MemberSheet.PasteText = text => Vm.PasteMembers(text);
