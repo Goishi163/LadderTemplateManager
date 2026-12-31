@@ -56,13 +56,15 @@ public sealed class LadderTemplate
     [System.Text.Json.Serialization.JsonIgnore]
     public string FullName => Uses.Count > 0 ? $"{Name} ({string.Join("、", Uses)})" : Name;
 
-    /// <summary>まだ決まっていないチェックを、中身に合わせて付ける。</summary>
+    /// <summary>まだ決まっていないチェックを、中身に合わせて付ける。
+    /// 構造体は、その型のラベルがないと使えないので、構造体を使うものはラベルも使うものとする。以前の版では、構造体だけにも付けられた。</summary>
     public void InferUses()
     {
         var (labels, structs, fbs) = LabelTable.FindUses(Body, Variables);
         UsesLabels ??= labels || Labels.Count > 0;
         UsesStructs ??= structs || Structs.Count > 0;
         UsesFbs ??= fbs;
+        if (UsesStructs == true) UsesLabels = true;
     }
 
     /// <summary>「搬送/コンベア」を、上の分類から順に分ける。</summary>
@@ -83,6 +85,8 @@ public sealed class AppSettings
     public bool HidesList { get; set; }
     /// <summary>ラダーの左の、番号を入れる表を隠している。</summary>
     public bool HidesTable { get; set; }
+    /// <summary>右のラダーを隠して、表を大きく出す。表と両方は隠さない。</summary>
+    public bool HidesLadder { get; set; }
 }
 
 public sealed class LadderFormatException(string message) : Exception(message);

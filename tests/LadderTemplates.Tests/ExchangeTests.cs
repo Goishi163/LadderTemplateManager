@@ -82,6 +82,26 @@ public class ExchangeTests
     }
 
     [Fact]
+    public void Structs_always_need_labels()
+    {
+        LadderTemplate Old() { var t = Make(); (t.UsesLabels, t.UsesStructs) = (false, true); return t; }
+        LadderTemplate mine = Old(), both = Make(), labels = Make();
+        (both.UsesLabels, both.UsesStructs, labels.UsesLabels) = (true, true, true);
+        foreach (var t in new[] { mine, both, labels }) t.InferUses();
+        Assert.Equal(["ラベル", "構造体"], mine.Uses);
+        Assert.Equal(["ラベル"], labels.Uses);
+        // 以前の版で書き出したファイルでも、同じものは読み込まない
+        var file = Old(); file.InferUses();
+        Assert.Equal(ImportState.Same, TemplateExchange.Compare([file], [mine])[0].State);
+        // 同じ名前が2つになっても、Id が同じ方と比べる。中身が違えば、黙って上書きしない
+        var changed = both.Copy(both.Id); changed.Body += "\nOUT Y0";
+        var item = TemplateExchange.Compare([changed], [mine, both])[0];
+        Assert.Equal((ImportState.Conflict, both), (item.State, item.Current));
+        // ラベルだけの版とは、別のテンプレートのまま
+        Assert.Equal(ImportState.New, TemplateExchange.Compare([both], [labels])[0].State);
+    }
+
+    [Fact]
     public void Conflicts_are_found_by_id_and_by_name()
     {
         LadderTemplate mine = Make(), other = Make("別の回路");

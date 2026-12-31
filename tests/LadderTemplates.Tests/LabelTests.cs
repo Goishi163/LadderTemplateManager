@@ -168,7 +168,7 @@ public class LabelTests
         t.Labels.Add(new() { Name = "起動" });
         var back = TemplateExchange.Read(TemplateExchange.Export([t], PlcSeries.IqR)).Templates[0];
         back.InferUses();
-        Assert.False(back.UsesLabels);
+        Assert.Equal(structs, back.UsesLabels); // 外した状態を保つ。ただし、構造体を使うときはラベルも必ず使う
         Assert.Single(back.Labels);
     }
 

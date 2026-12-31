@@ -19,7 +19,8 @@
       <CheckBox Content="連番をまとめる" IsChecked="{Binding Group}" Margin="0,0,12,0" />
       <CheckBox Content="定数(K/H)も" IsChecked="{Binding IncludeConstants}" Margin="0,0,28,0" />
       <TextBlock Text="使うもの:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
-      <CheckBox Content="ラベル" IsChecked="{Binding UsesLabels}" Margin="0,0,12,0" />
+      <CheckBox Content="ラベル" IsChecked="{Binding UsesLabels}" IsEnabled="{Binding CanChangeLabels}" Margin="0,0,12,0"
+                ToolTip.Tip="構造体を使うときは、その型のラベルも必要なので外せません" ToolTip.ServiceEnabled="{Binding UsesStructs}" ToolTip.ShowOnDisabled="True" />
       <CheckBox Content="構造体" IsChecked="{Binding UsesStructs}" Margin="0,0,12,0" />
       <CheckBox Content="FB" IsChecked="{Binding UsesFbs}" />
     </WrapPanel>

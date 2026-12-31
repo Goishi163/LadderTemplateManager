@@ -20,13 +20,15 @@ internal sealed class SideBySide
     private GridLength _left, _right;
     private enum View { Both, Left, Ladder }
     private View _view = View.Both;
-    private bool _hidesLeft;
+    private bool _hidesLeft, _hidesLadder;
 
     /// <summary>左右に並べられる幅があるか。タブを切り替えても変わらない。</summary>
     public bool IsWide { get; private set; } = true;
     public event Action? WideChanged;
     /// <summary>左を隠して、ラダーだけを大きく出す。並べられない幅のときは使わない。</summary>
     public bool HidesLeft { get => _hidesLeft; set { _hidesLeft = value; Update(); } }
+    /// <summary>ラダーを隠して、左を画面いっぱいに出す。並べられない幅のときは、ラダーのタブがあるので使わない。</summary>
+    public bool HidesLadder { get => _hidesLadder; set { _hidesLadder = value; Update(); } }
 
     /// <param name="panes">3列の Grid。左がタブ、真ん中が仕切り、右がラダー</param>
     /// <param name="ladder">ラダーの中身。右の枠とタブの間で移す</param>
@@ -52,7 +54,7 @@ internal sealed class SideBySide
             if (wide && _tabs.SelectedItem == _ladderTab) _tabs.SelectedIndex = 0;
             WideChanged?.Invoke();
         }
-        var view = !wide ? View.Left : HidesLeft ? View.Ladder : _inputTabs.Contains(_tabs.SelectedItem) ? View.Both : View.Left;
+        var view = !wide ? View.Left : HidesLeft ? View.Ladder : !HidesLadder && _inputTabs.Contains(_tabs.SelectedItem) ? View.Both : View.Left;
         if (view == _view) return;
         var c = _panes.ColumnDefinitions;
         if (_view == View.Both) (_left, _right) = (c[0].Width, c[2].Width); // 仕切りを動かした幅を覚えておく

@@ -109,15 +109,16 @@ public partial class MainViewModel : ObservableObject
         RememberFolder();
     }
 
-    // 左の一覧と表を隠す。次に起動したときのために覚えておく
+    // 左の一覧、表、ラダーを隠す。表とラダーは、片方を隠すともう片方を出す (画面が空にならないようにするため)。次に起動したときのために覚えておく
     public bool HidesList { get => Settings.HidesList; set { if (value != Settings.HidesList) { Settings.HidesList = value; ViewChanged(); } } }
-    public bool HidesTable { get => Settings.HidesTable; set { if (value != Settings.HidesTable) { Settings.HidesTable = value; ViewChanged(); } } }
+    public bool HidesTable { get => Settings.HidesTable; set { if (value != Settings.HidesTable) { Settings.HidesTable = value; if (value) Settings.HidesLadder = false; ViewChanged(); } } }
+    public bool HidesLadder { get => Settings.HidesLadder; set { if (value != Settings.HidesLadder) { Settings.HidesLadder = value; if (value) Settings.HidesTable = false; ViewChanged(); } } }
     /// <summary>テンプレートを選んでいないときは、隠していても一覧を出す。</summary>
     public bool ShowsList => !HidesList || !HasSelection;
 
     private void ViewChanged()
     {
-        foreach (var name in new[] { nameof(HidesList), nameof(HidesTable), nameof(ShowsList) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HidesList), nameof(HidesTable), nameof(HidesLadder), nameof(ShowsList) }) OnPropertyChanged(name);
         try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 

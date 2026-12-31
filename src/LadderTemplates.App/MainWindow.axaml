@@ -33,6 +33,7 @@
           <StackPanel Orientation="Horizontal" Spacing="2">
             <app:RibbonButton Text="一覧" Icon="M3,4 H21 V20 H3 Z M9,4 V20 M5,8 H7 M5,12 H7 M5,16 H7" Click="ToggleList_Click" Classes.on="{Binding ShowsList}" />
             <app:RibbonButton x:Name="TableButton" Text="表" Icon="M3,4 H21 V20 H3 Z M3,9 H21 M3,14.5 H21 M10,4 V20" Click="ToggleTable_Click" Classes.on="{Binding !HidesTable}" />
+            <app:RibbonButton x:Name="LadderButton" Text="ラダー" Icon="M4,3 V21 M20,3 V21 M4,8 H20 M4,16 H20" Click="ToggleLadder_Click" Classes.on="{Binding !HidesLadder}" />
           </StackPanel>
         </DockPanel></Border>
         <Border Classes="ribbonGroup"><DockPanel>

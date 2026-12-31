@@ -29,10 +29,17 @@ public partial class EditViewModel : ObservableObject
     public List<string> Categories { get; init; } = [];
 
     // チェックした種類だけ、定義のタブを出す。外しても、登録した定義は消さない
-    [ObservableProperty] private bool _usesLabels, _usesStructs, _usesFbs;
+    [ObservableProperty] private bool _usesLabels, _usesFbs;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanChangeLabels))] private bool _usesStructs;
     [ObservableProperty] private string _usesMessage = "";
     partial void OnUsesLabelsChanged(bool value) => ShowUses();
-    partial void OnUsesStructsChanged(bool value) => ShowUses();
+    partial void OnUsesStructsChanged(bool value)
+    {
+        if (value) UsesLabels = true; // 構造体は、その型のラベルがないと使えない
+        ShowUses();
+    }
+    /// <summary>構造体を使っている間は、ラベルのチェックを外せない。</summary>
+    public bool CanChangeLabels => !UsesStructs;
     partial void OnUsesFbsChanged(bool value) => ShowUses();
     [ObservableProperty] private List<FbRow> _fbs = [];
 
