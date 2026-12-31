@@ -129,7 +129,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="app:ReplaceRow">
                       <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
-                        <TextBox Text="{Binding From}" Width="80" MinHeight="28" Padding="8,3" AutomationProperties.Name="置換前" />
+                        <TextBox Text="{Binding From}" Width="80" MinHeight="28" Padding="8,3" Watermark="例: ○○" AutomationProperties.Name="置換前" />
                         <TextBlock Text="を" VerticalAlignment="Center" Margin="6,0" />
                         <TextBox Text="{Binding To}" Width="120" MinHeight="28" Padding="8,3" Watermark="例: 動作" AutomationProperties.Name="置換後" />
                         <TextBlock Text="に" VerticalAlignment="Center" Margin="6,0,0,0" />

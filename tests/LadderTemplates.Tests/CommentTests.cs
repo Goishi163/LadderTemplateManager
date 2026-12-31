@@ -53,7 +53,7 @@ public class CommentTests
     [Fact]
     public void Placeholders_are_replaced_together()
     {
-        Assert.Equal(["○○", "△△"], CommentText.FindPlaceholders(["○○指令", "△△の〇〇", "◯◯", "a×b"]));
+        Assert.Equal("○○指令", CommentText.Replace("○○指令", [("", "動作"), ("", "")])); // 最初の空の行
         (string, string)[] pairs = [("○○", "動作"), ("△△", "○○側"), ("□", "")];
         Assert.Equal("動作指令", CommentText.Replace("○○指令", pairs));
         Assert.Equal("○○側の動作□", CommentText.Replace("△△の〇◯□", pairs));

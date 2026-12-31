@@ -5,9 +5,9 @@ using LadderTemplates.Core;
 namespace LadderTemplates.App;
 
 /// <summary>コメントの文字置換の1組。</summary>
-public partial class ReplaceRow(string from, Action changed) : ObservableObject
+public partial class ReplaceRow(Action changed) : ObservableObject
 {
-    [ObservableProperty] private string _from = from;
+    [ObservableProperty] private string _from = "";
     [ObservableProperty] private string _to = "";
     partial void OnFromChanged(string value) => changed();
     partial void OnToChanged(string value) => changed();
@@ -329,11 +329,8 @@ public partial class MainViewModel : ObservableObject
             var t = value.Template;
             try { if (t.Clip != null) _clip = new(t.Clip); }
             catch (LadderFormatException) { } // Update で「壊れている」と出す
-            // コメントやラベル名に ○○ や △△ があれば、置き換える文字の欄を最初から出しておく
             Replaces.Clear();
-            foreach (var p in CommentText.FindPlaceholders(t.Comments.Values.Concat(InstructionList.Parse(t.Body).Select(l => l.Note)).Concat(t.Variables.Select(v => v.Default))
-                         .Concat(t.Labels.Concat(t.Structs.SelectMany(s => s.Members)).SelectMany(l => new[] { l.Name, l.Comment }))).DefaultIfEmpty("○○"))
-                AddReplace(p);
+            AddReplace(); // 何を置き換えるかは利用者が決めるので、空の1行だけを出す
             _table = new(t) { Replace = Replace };
             _table.Update(Settings.Series);
             _assignment = new(t.Structs, t.UsesFbs == true);
@@ -344,9 +341,9 @@ public partial class MainViewModel : ObservableObject
         Update();
     }
 
-    public void AddReplace(string from = "") => Replaces.Add(new(from, Update));
+    public void AddReplace() => Replaces.Add(new(Update));
 
-    private string Replace(string text) => CommentText.Replace(text, Replaces.Select(p => (p.From, p.To.Trim())));
+    private string Replace(string text) => CommentText.Replace(text, Replaces.Select(p => (p.From.Trim(), p.To.Trim())));
 
     private int Rank(DeviceRow r) => RowOrder.Rank(Selected!.Template.Order, r.Entry.Key);
 
