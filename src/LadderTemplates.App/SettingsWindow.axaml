@@ -16,7 +16,7 @@
     <Separator Margin="0,8" />
     <TextBlock Text="貼り付けがうまくいかないとき" FontWeight="SemiBold" />
     <TextBlock Classes="label" TextWrapping="Wrap"
-               Text="GX Works3で回路をコピーした直後に押すと、原因を調べるための記録をファイルに保存します。ほかのアプリのデータは入りません。" />
+               Text="GX Works3で回路をコピーした直後に押すと、原因を調べるための記録をファイルに保存します。いまコピーしてある内容がそのまま入るので、必ずGX Works3でコピーした直後に押してください。" />
     <Button Name="Probe" Content="記録を保存" Click="Probe_Click" />
     <TextBlock Name="ProbeResult" TextWrapping="Wrap" IsVisible="False" />
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">

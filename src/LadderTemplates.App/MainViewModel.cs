@@ -338,8 +338,10 @@ public partial class MainViewModel : ObservableObject
         var used = _table!.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && Label.IsLabel(r.Variable.Default)).ToList();
         var fbs = InstructionList.Parse(t.Body).Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).Distinct().ToList();
         bool labels = t.UsesLabels == true, structs = t.UsesStructs == true, fb = t.UsesFbs == true;
+        var header = UseDevices ? "FB" : string.Join("・", TemplateTag.Of(t).Select(g => g.Text));
+        if (header != LabelHeader) HasLabels = false; // 出したまま文字だけ変えると、タブの幅が前のままになって見切れる
+        LabelHeader = header;
         HasLabels = UseDevices ? fb : labels || structs || fb;
-        LabelHeader = UseDevices ? "FB" : string.Join("・", TemplateTag.Of(t).Select(g => g.Text));
         ShowsLabels = labels;
 
         var rows = LabelTable.Resolve(t.Labels, used.Select(r => (r.Variable.Default, r.Error.Length > 0 ? r.Variable.Default : r.Device)).ToList());

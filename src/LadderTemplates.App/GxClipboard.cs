@@ -102,13 +102,34 @@ public static class GxClipboard
         finally { GlobalUnlock(handle); }
     }
 
-    /// <summary>貼り付けがうまくいかないときに調べるための記録。GX Works3 のデータだけを入れる。</summary>
+    /// <summary>
+    /// 貼り付けがうまくいかないときに調べるための記録。いまクリップボードにある文字と、アプリが独自に付けた形式を入れる。
+    /// GX Works3 の表は、ラダーと違う形式で入ることがあるので、名前では絞らない。
+    /// </summary>
     public static string SaveRecord(Window owner, string folder)
     {
-        var formats = Read(owner);
-        if (formats.Count == 0) throw new LadderFormatException("GX Works3のデータがありません。先にGX Works3で回路をコピーしてください。");
+        RequireWindows();
+        var lines = new List<string>();
+        Open(owner);
+        try
+        {
+            for (var f = EnumClipboardFormats(0); f != 0; f = EnumClipboardFormats(f))
+            {
+                var name = new StringBuilder(256);
+                // 番号の決まった形式は、文字だけを読む。画像などはメモリーの形が違う
+                var isText = f == UnicodeText;
+                if (GetClipboardFormatNameW(f, name, name.Capacity) == 0) name.Append(isText ? "UNICODETEXT" : $"#{f}");
+                var data = isText || f >= 0xC000 ? ReadMemory(f) : null;
+                lines.Add($"FORMAT [{name}] size {data?.Length ?? -1}");
+                lines.Add(data is { Length: <= 20_000_000 } ? Convert.ToBase64String(data) : "");
+            }
+        }
+        finally { CloseClipboard(); }
+        if (lines.Count == 0) throw new LadderFormatException("クリップボードが空です。先にGX Works3でコピーしてください。");
         var path = Path.Combine(folder, $"gxw3_clipboard_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        File.WriteAllLines(path, formats.SelectMany(f => new[] { $"FORMAT [{f.Name}] size {f.Data.Length}", Convert.ToBase64String(f.Data) }));
+        File.WriteAllLines(path, lines);
         return path;
     }
+
+    private const uint UnicodeText = 13; // CF_UNICODETEXT
 }

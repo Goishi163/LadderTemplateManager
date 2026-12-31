@@ -107,7 +107,10 @@ public class LabelTests
         Assert.StartsWith("\"（プロジェクト未設定）\"\n\"クラス\"\t\"ラベル名\"\t\"データ型\"\t", text);
         Assert.EndsWith("\n\"VAR\"\t\"起動SW\"\t\"BOOL\"" + string.Concat(Enumerable.Repeat("\t\"\"", 24)) + "\n", text);
         Assert.Equal(["FbPou", "ビット"], LabelTable.ReadCsv(Encoding.UTF8.GetBytes(text)).Select(l => l.DataType));
-        Assert.Equal(["INT(0..9)", "STRING(32)", "STRUCT1(0..1)"], new[] { "ワード[符号付き](0..9)", "文字列(32)", "STRUCT1(0..1)" }.Select(LabelTable.ToCsvType));
+        foreach (var (screen, file) in new[] { ("ビット(0..9)", "ARRAY [0..9] OF BOOL"), ("文字列(32)", "STRING[32]"), ("ワード[符号なし]/ビット列[16ビット]", "WORD"),
+            ("STRUCT1(0..1)", "ARRAY [0..1] OF STRUCT1"), ("文字列(32)(0..1)", "ARRAY [0..1] OF STRING[32]"), ("FbPou", "FbPou") })
+            Assert.Equal((file, screen), (LabelTable.ToCsvType(screen), LabelTable.ToScreenType(file)));
+        Assert.EndsWith("\t\"外部機器からのアクセス\"", LabelTable.BuildCsv(real, true).Split('\n')[1]);
         Assert.Throws<LadderFormatException>(() => LabelTable.ReadCsv("a,b"u8.ToArray()));
         Assert.True(LabelTable.IsBasicType("ワード[符号なし]/ビット列[16ビット](0..2)"));
         Assert.True(LabelTable.IsBasicType("文字列[Unicode](32)"));

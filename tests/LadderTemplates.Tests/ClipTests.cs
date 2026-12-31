@@ -155,6 +155,20 @@ public class ClipTests
         Assert.Equal([("M1", "a"), ("M0", "b")], ReadWithMicrosoftReader(result[0].Data).Comments);
     }
 
+    /// <summary>構造体のメンバのコメントは、実物では「シリンダ.前進」のようにつながっている。</summary>
+    [Fact]
+    public void Member_comments_are_split_and_joined()
+    {
+        var clip = new ClipLadder(Formats(MakeCells([["LD 起動SW", "LD Cyl1.Open", "OUT Cyl1.Close"]], [("起動SW", "起動"), ("Cyl1.Open", "シリンダ.前進"), ("Cyl1.Close", ".")])));
+        Assert.Equal([("起動SW", "起動"), ("Cyl1", "シリンダ"), ("Cyl1.Open", "前進"), ("Cyl1.Close", "")], clip.Comments);
+        List<(string, string)> Comments(string body, Dictionary<string, string>? c = null) =>
+            ReadWithMicrosoftReader(clip.Build(InstructionList.Parse(body), PlcSeries.IqR, c)[0].Data).Comments;
+        Assert.Equal([("始動", "起動"), ("Arm.Open", "シリンダ.前進"), ("Arm.Close", ".")], Comments("LD 始動\nLD Arm.Open\nOUT Arm.Close"));
+        Assert.Equal([("起動SW", "開始"), ("Arm.Open", "アーム.前進"), ("Arm.Close", "アーム.後退")], Comments("LD 起動SW\nLD Arm.Open\nOUT Arm.Close",
+            new() { ["起動SW"] = "開始", ["Arm"] = "アーム", ["Arm.Open"] = "前進", ["Arm.Close"] = "後退" }));
+        Assert.Equal([("X20", "起動"), ("M100", "前進"), ("M101", "")], Comments("LD X20\nLD M100\nOUT M101"));
+    }
+
     [Fact]
     public void Structure_changes_are_refused()
     {

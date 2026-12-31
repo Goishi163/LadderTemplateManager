@@ -48,7 +48,7 @@ public partial class EditViewModel : ObservableObject
 
     public PlcSeries Series => _settings.Series;
     // 書き方が変わっても (X0 を X(n) にしたときなど) コメントを失わないよう、書き方とデバイスの両方で覚えておく
-    private readonly Dictionary<string, string> _commentByKey = [], _commentByDevice = [];
+    private readonly Dictionary<string, string> _commentByKey = [], _commentByDevice = new(StringComparer.OrdinalIgnoreCase);
     private DeviceTable _table = new(new());
     // 並べ替えた順番。書き方が変わっても並びを保つよう、デバイスも覚えておく。並べ替えていなければ空
     private List<(string Key, string Device)> _order = [];
@@ -493,7 +493,7 @@ public partial class EditViewModel : ObservableObject
         _order = _order.Where(o => o.Device.Length > 0).Select(o => ("", o.Device)).ToList();
         Rows.Clear();
         _commentByKey.Clear();
-        foreach (var (device, comment) in ladder.Comments.Where(c => c.Comment.Trim().Length > 0)) _commentByDevice[device.ToUpperInvariant()] = comment;
+        foreach (var (device, comment) in ladder.Comments.Where(c => c.Comment.Trim().Length > 0)) _commentByDevice[device] = comment;
         Body = ladder.Body;
         Refresh(); // 本文が前と同じでも、図は変わっていることがある
         ConvertDevices();

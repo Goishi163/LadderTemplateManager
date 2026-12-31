@@ -51,11 +51,21 @@ public sealed class ClipLadder
     private readonly List<HashSet<NrbfDocument.Text>> _commentKeys = [];
     private readonly List<(string Device, NrbfDocument.Node Node, string Text)> _comments = [];
 
-    /// <summary>一緒にコピーされたデバイスコメント。</summary>
-    public IEnumerable<(string Device, string Comment)> Comments => _comments.Select(c => (c.Device, CleanComment(c.Text)));
+    /// <summary>一緒にコピーされたコメント。構造体のメンバは、構造体のコメントとメンバのコメントに分ける。</summary>
+    public IEnumerable<(string Device, string Comment)> Comments => _comments.SelectMany(c => MemberRoot(c.Device) is { } root && SplitMember(c.Text) is var (parent, member)
+        ? parent.Length > 0 ? new[] { (root, parent), (c.Device, member) } : [(c.Device, member)]
+        : [(c.Device, CommentTable.Clean(c.Text))]).DistinctBy(c => c.Item1);
 
-    /// <summary>構造体のメンバのコメントは「構造体のコメント.メンバのコメント」になっていて、どちらも空だと「.」だけになる。</summary>
-    private static string CleanComment(string text) => CommentTable.Clean(text) is var c && c == "." ? "" : c;
+    /// <summary>「Cyl1.Open」なら「Cyl1」。メンバの中のメンバは実物で確かめていないので、分けない。</summary>
+    private static string? MemberRoot(string label) =>
+        Label.TryParse(label, out var root, out var member) && member.Length > 0 && !Label.IsBit(member) && member.LastIndexOf('.') == 0 ? root : null;
+
+    /// <summary>構造体のメンバのコメントは「構造体のコメント.メンバのコメント」になっている。どちらも空なら「.」だけになる。</summary>
+    private static (string Parent, string Member) SplitMember(string text)
+    {
+        var i = text.IndexOf('.');
+        return i < 0 ? ("", CommentTable.Clean(text)) : (CommentTable.Clean(text[..i]), CommentTable.Clean(text[(i + 1)..]));
+    }
 
     /// <summary>行間ステートメントを足せるか。回路の一部だけをコピーしたデータには、入れる場所がない。</summary>
     public bool HasStatements => _format == BlocksFormat;
@@ -352,12 +362,19 @@ public sealed class ClipLadder
         slots.AddRange(EditStatements(circuits, edits, ref nextId));
         foreach (var c in _comments)
         {
+            var device = devices.GetValueOrDefault(Key(c.Device, series), c.Device);
+            string? Find(string name) => comments?.FirstOrDefault(p => Key(p.Key, series) == Key(name, series)).Value;
             var value = c.Text;
-            // ラベルを実デバイスにしたとき、コメントのない印の「.」をデバイスのコメントにしない
-            if (CleanComment(value).Length == 0 && devices.TryGetValue(Key(c.Device, series), out var to) && !Label.IsLabel(to)) value = "";
-            if (devices.TryGetValue(Key(c.Device, series), out var device)
-                && comments?.FirstOrDefault(p => Key(p.Key, series) == Key(device, series)) is { Key: not null } found
-                && found.Value != CleanComment(c.Text)) value = found.Value;
+            if (MemberRoot(c.Device) is { } root)
+            {
+                var (parent, member) = SplitMember(c.Text);
+                var now = Find(device) ?? member;
+                // 実デバイスにしたときは、構造体のコメントを付けない
+                if (MemberRoot(device) is not { } newRoot) value = now;
+                else if ((Find(newRoot) ?? parent, now) is var next && next != (parent, member))
+                    value = next.Item1 + "." + next.now;
+            }
+            else if (Find(device) is { } found && found != CommentTable.Clean(c.Text)) value = found;
             slots.Add((c.Node, value));
         }
         foreach (var (node, value) in slots)

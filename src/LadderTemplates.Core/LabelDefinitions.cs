@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace LadderTemplates.Core;
 
 /// <summary>ラベルエディタか構造体エディタの1行。</summary>
@@ -27,12 +29,12 @@ public sealed class StructDefinition
 /// ラベルと構造体の定義を、GX Works3 のラベルエディタとやりとりする。
 /// 列の名前と並びは GX Works3 オペレーティングマニュアル (SH-081214)「5.2 ラベルの登録」の画面による。
 /// ラベルエディタへは表のまま貼り付けられる (同 付録「サンプルプログラムを使用する方法」)。
-/// CSV は、GX Works3 1.130 がローカルラベルと構造体から書き出した実物と同じ形にする。
+/// CSV は、GX Works3 1.130 が書き出した実物と同じ形にする。
 /// </summary>
 public static class LabelTable
 {
     public const string NameHeader = "ラベル名", TypeHeader = "データ型", ClassHeader = "クラス", DeviceHeader = "割付け(デバイス/ラベル)",
-        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "コメント", JapaneseHeader = "Japanese/日本語";
+        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "コメント", JapaneseHeader = "Japanese/日本語", AccessHeader = "外部機器からのアクセス";
 
     /// <summary>GX Works3 1.130 が書き出す CSV の列。取り込むときは、見出しの合う列だけが使われる。</summary>
     private static readonly string[] CsvHeader =
@@ -42,7 +44,7 @@ public static class LabelTable
         "Reserved1", "Reserved2", "Reserved3", "Reserved4", "備考", "システムラベルの関連", "システムラベル名", "属性",
     ];
 
-    /// <summary>画面での型の名前と、CSV での名前。BOOL は実物の CSV で、ほかは予約語の一覧 (SH-081214 付4) で確かめた。</summary>
+    /// <summary>画面での型の名前と、CSV での名前。時間、倍精度実数、Unicode の文字列、ポインタ、カウンタと、タイマの残りは、予約語の一覧 (SH-081214 付4) で確かめた。ほかは実物の CSV と同じ。</summary>
     private static readonly (string Screen, string Csv)[] TypeNames =
     [
         ("ビット", "BOOL"), ("ワード[符号付き]", "INT"), ("ダブルワード[符号付き]", "DINT"), ("ワード[符号なし]/ビット列[16ビット]", "WORD"),
@@ -51,13 +53,25 @@ public static class LabelTable
         ("ロング積算タイマ", "LRETENTIVETIMER"), ("カウンタ", "COUNTER"), ("ロングカウンタ", "LCOUNTER"),
     ];
 
-    /// <summary>「BOOL(0..9)」を「ビット(0..9)」にする。知らない型 (構造体や FB) はそのまま。</summary>
-    public static string ToScreenType(string type) => Rename(type, t => TypeNames.FirstOrDefault(n => n.Csv == t).Screen);
-    public static string ToCsvType(string type) => Rename(type, t => TypeNames.FirstOrDefault(n => n.Screen == t).Csv);
-    private static string Rename(string type, Func<string, string?> find)
+    /// <summary>「ARRAY [0..9] OF BOOL」を「ビット(0..9)」に、「STRING[32]」を「文字列(32)」にする。知らない型 (構造体や FB) はそのまま。</summary>
+    public static string ToScreenType(string type)
     {
-        var name = TypeName(type);
-        return find(name) is { } to ? to + type.Trim()[name.Length..] : type;
+        type = type.Trim();
+        var array = Regex.Match(type, @"^ARRAY\s*\[([^\]]+)\]\s*OF\s+(.+)$", RegexOptions.IgnoreCase);
+        if (array.Success) return $"{ToScreenType(array.Groups[2].Value)}({array.Groups[1].Value.Trim()})";
+        var m = Regex.Match(type, @"^(STRING|WSTRING)\[(\d+)\]$", RegexOptions.IgnoreCase);
+        var (name, size) = m.Success ? (m.Groups[1].Value, $"({m.Groups[2].Value})") : (type, "");
+        return TypeNames.FirstOrDefault(n => n.Csv.Equals(name, StringComparison.OrdinalIgnoreCase)).Screen is { } screen ? screen + size : type;
+    }
+
+    public static string ToCsvType(string type)
+    {
+        type = type.Trim();
+        var array = Regex.Match(type, @"^(.+)\(([^()]*\.\.[^()]*)\)$");
+        if (array.Success) return $"ARRAY [{array.Groups[2].Value.Trim()}] OF {ToCsvType(array.Groups[1].Value)}";
+        var m = Regex.Match(type, @"^(文字列|文字列\[Unicode\])\((\d+)\)$");
+        var (name, size) = m.Success ? (m.Groups[1].Value, $"[{m.Groups[2].Value}]") : (type, "");
+        return TypeNames.FirstOrDefault(n => n.Screen == name).Csv is { } csv ? csv + size : type;
     }
 
     private static readonly string[] BasicTypes =
@@ -128,8 +142,10 @@ public static class LabelTable
         : [l.Name, l.DataType, l.Class, l.Initial, l.Constant, l.Comment]).ToList();
 
     /// <summary>GX Works3 が書き出すものと同じ形の CSV。</summary>
-    public static string BuildCsv(IEnumerable<LabelDefinition> labels, bool global) =>
-        string.Concat(labels.Select(l => CsvHeader.Select(h => h switch
+    public static string BuildCsv(IEnumerable<LabelDefinition> labels, bool global)
+    {
+        string[] header = global ? [.. CsvHeader, AccessHeader] : CsvHeader;
+        return string.Concat(labels.Select(l => header.Select(h => h switch
             {
                 ClassHeader => l.Class,
                 NameHeader => l.Name,
@@ -137,10 +153,12 @@ public static class LabelTable
                 ConstantHeader => l.Constant,
                 InitialHeader => l.Initial,
                 DeviceHeader => global ? l.Device : "",
-                CommentHeader or JapaneseHeader => l.Comment,
+                JapaneseHeader => l.Comment,
+                AccessHeader => "0",
                 _ => "",
-            }).ToArray()).Prepend(CsvHeader).Prepend(["（プロジェクト未設定）"])
+            }).ToArray()).Prepend(header).Prepend(["（プロジェクト未設定）"])
             .Select(r => string.Join('\t', r.Select(c => $"\"{c.Replace("\"", "\"\"")}\"")) + "\n"));
+    }
 
     /// <summary>
     /// 使うときに変えたラベル名を、定義にも反映する。Cyl1 を Cyl2 に変えたら、Cyl1 の定義を Cyl2 として出す。
