@@ -152,7 +152,8 @@
         </StackPanel>
         <TextBlock Classes="warn" TextWrapping="Wrap" IsVisible="{Binding IsText}"
                    Text="ニモニックで登録した回路なので、GX Works3へは貼り付けられません。GX Works3で同じ回路をコピーし、「編集」の画面で貼り付けると、貼り付けられるテンプレートになります。" />
-        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <!-- 案内が出ても上のボタンが動かないよう、いつも2行分を空けておく -->
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MinHeight="42" />
       </StackPanel>
     </Grid>
   </Grid>
