@@ -87,6 +87,16 @@ public sealed class AppSettings
     public bool HidesTable { get; set; }
     /// <summary>右のラダーを隠して、表を大きく出す。表と両方は隠さない。</summary>
     public bool HidesLadder { get; set; }
+    /// <summary>印刷の画面で最後に選んだもの。</summary>
+    public PrintSettings Print { get; set; } = new();
 }
 
 public sealed class LadderFormatException(string message) : Exception(message);
+
+public class PrintSettings
+{
+    /// <summary>「A4」か「A3」。</summary>
+    public string Paper { get; set; } = "A4";
+    public bool Landscape { get; set; }
+    public string Printer { get; set; } = "";
+}

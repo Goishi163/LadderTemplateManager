@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LadderTemplates.App.PrintWindow" Title="印刷・PDF"
+        Width="1080" Height="780" MinWidth="700" MinHeight="600" WindowStartupLocation="CenterOwner" Background="#F3F5F7">
+  <Grid ColumnDefinitions="270,*">
+    <DockPanel Margin="16">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+        <TextBlock Name="Message" TextWrapping="Wrap" FontSize="12" />
+        <Button Name="PdfButton" Content="PDFに保存" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Pdf_Click" />
+        <Button Name="PrintButton" Content="印刷" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Print_Click" />
+        <Button Content="閉じる" IsCancel="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Close_Click" />
+      </StackPanel>
+      <ScrollViewer>
+        <StackPanel Spacing="6">
+          <TextBlock Text="入れる内容" Classes="label" />
+          <StackPanel Name="Contents" />
+          <TextBlock Text="用紙" Classes="label" Margin="0,10,0,0" />
+          <ComboBox Name="Paper" HorizontalAlignment="Stretch" SelectionChanged="Option_Changed" />
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <RadioButton Name="Portrait" Content="縦" GroupName="Direction" IsCheckedChanged="Option_Changed" />
+            <RadioButton Name="Landscape" Content="横" GroupName="Direction" IsCheckedChanged="Option_Changed" />
+          </StackPanel>
+          <TextBlock Text="プリンタ" Classes="label" Margin="0,10,0,0" />
+          <ComboBox Name="Printer" HorizontalAlignment="Stretch" PlaceholderText="プリンタがありません" />
+          <TextBlock Text="部数" Classes="label" Margin="0,4,0,0" />
+          <NumericUpDown Name="Copies" Value="1" Minimum="1" Maximum="99" Increment="1" FormatString="0" ParsingNumberStyle="Integer" />
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+    <DockPanel Grid.Column="1" Background="#C9CFD6">
+      <TextBlock Name="PageCount" DockPanel.Dock="Top" Margin="16,8" FontSize="12" />
+      <ScrollViewer Name="Scroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Name="Preview" Spacing="16" Margin="24,4,24,24" />
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</Window>

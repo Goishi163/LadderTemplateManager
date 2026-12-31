@@ -36,7 +36,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             Move(() => Vm.MoveSelected(e.Key == Avalonia.Input.Key.Up ? -1 : 1));
         }, RoutingStrategies.Tunnel);
-        KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.F1) HelpWindow.Open(); };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.F1) HelpWindow.Open();
+            else if (e is { Key: Avalonia.Input.Key.P, KeyModifiers: Avalonia.Input.KeyModifiers.Control } && Vm.HasSelection) { e.Handled = true; Print_Click(null, e); }
+        };
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {
@@ -222,6 +226,12 @@ public partial class MainWindow : Window
         Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()));
     });
 
+    private async void Print_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await new PrintWindow(PrintSource.Of(Vm), Vm.Settings.Print).ShowDialog(this);
+        Vm.Store.SaveSettings(Vm.Settings); // 用紙とプリンタを次も使う
+    });
+
     private async void Settings_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (await new SettingsWindow(Vm.Settings, Vm.Store).ShowDialog<AppSettings?>(this) is not { } s) return;
@@ -232,8 +242,8 @@ public partial class MainWindow : Window
             await Dialogs.Message(this, "保存場所を変えられません", $"このフォルダには書き込めません。別のフォルダを選んでください。\n{folder}");
             return;
         }
-        (s.Collapsed, s.LastFolder, s.HidesList, s.HidesTable, s.HidesLadder) =
-            (Vm.Settings.Collapsed, Vm.Settings.LastFolder, Vm.Settings.HidesList, Vm.Settings.HidesTable, Vm.Settings.HidesLadder);
+        (s.Collapsed, s.LastFolder, s.HidesList, s.HidesTable, s.HidesLadder, s.Print) =
+            (Vm.Settings.Collapsed, Vm.Settings.LastFolder, Vm.Settings.HidesList, Vm.Settings.HidesTable, Vm.Settings.HidesLadder, Vm.Settings.Print);
         Vm.ApplySettings(s);
         if (!changed) return;
         var count = TemplateLocation.Count(Vm.Store.TemplateFolder);

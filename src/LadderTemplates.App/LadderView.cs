@@ -24,7 +24,7 @@ public class LadderView : Control
     private static readonly IBrush StatementBrush = new SolidColorBrush(Color.Parse("#00695C"));
 
     /// <summary>ラベル、構造体のメンバ、FB のインスタンス名。</summary>
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#D1148C"));
+    public static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#D1148C"));
 
     static LadderView()
     {
@@ -53,6 +53,20 @@ public class LadderView : Control
         g.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size)); // 線のない所でもクリックを受け取る
         foreach (var s in d.Shapes) Draw(g, s);
     }
+
+    /// <summary>印刷用に、図の一部だけを描く。top と bottom は行の単位。左上が (0, 0) になる。</summary>
+    public void DrawPart(DrawingContext g, double top, double bottom)
+    {
+        using var clip = g.PushClip(new Rect(0, 0, PartWidth, PartHeight(bottom - top)));
+        using var move = g.PushTransform(Matrix.CreateTranslation(PartEdge - Pad, PartEdge - Pad - top * Ch));
+        foreach (var s in Diagram!.Shapes.Where(s => s.Y2 >= top && s.Y < bottom)) Draw(g, s);
+    }
+
+    private const double PartEdge = 2; // 端の線の太さの分
+    public double PartWidth => Diagram!.Width * Cw + PartEdge * 2;
+    public static double PartHeight(double rows) => rows * Ch + PartEdge * 2;
+    /// <summary>その高さに入る行数。</summary>
+    public static double RowsIn(double height) => Math.Max(0, (height - PartEdge * 2) / Ch);
 
     private void Draw(DrawingContext g, Shape s)
     {
@@ -140,14 +154,15 @@ public class LadderView : Control
         g.DrawGeometry(null, Pen, geometry);
     }
 
+    public static FontFamily TextFamily => Application.Current?.FindResource("ContentControlThemeFontFamily") as FontFamily ?? FontFamily.Default;
+
     private static void Text(DrawingContext g, string text, double x, double y, double maxWidth, IBrush brush, bool center, double size = 13,
         IEnumerable<(int Start, int Length)>? labels = null)
     {
         if (text.Length == 0) return;
-        var family = Application.Current?.FindResource("ContentControlThemeFontFamily") as FontFamily ?? FontFamily.Default;
-        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(family), size, brush)
+        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(TextFamily), size, brush)
         { MaxTextWidth = Math.Max(1, maxWidth), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
         foreach (var (start, length) in labels ?? []) t.SetForegroundBrush(LabelBrush, start, length);
-        g.DrawText(t, new(center ? x - t.Width / 2 : x, y));
+        PrintPage.DrawText(g, t, new(center ? x - t.Width / 2 : x, y), text, brush, labels);
     }
 }
