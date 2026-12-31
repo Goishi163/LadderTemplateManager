@@ -534,7 +534,7 @@ public partial class EditViewModel : ObservableObject
             : FindProblems() is { Count: > 0 } p ? string.Join("\n", p) : "";
         if (Structs.Any(s => s.Name.Trim().Length == 0) || _labels.Any(l => l.Name.Length == 0)) error = "名前が空のラベルか構造体があります。";
         if (error.Length > 0) return null;
-        return new()
+        var built = new LadderTemplate
         {
             Id = _id, Name = Name.Trim(), Category = Category.Trim(), Description = Description.Trim(), Body = Body.TrimEnd(), Clip = Clip,
             Comments = Rows.Where(r => r.HasComment && r.Source.Trim().Length > 0).ToDictionary(r => r.Entry.Key, r => r.Source.Trim()),
@@ -543,5 +543,7 @@ public partial class EditViewModel : ObservableObject
             UsesLabels = UsesLabels, UsesStructs = UsesStructs, UsesFbs = UsesFbs,
             Labels = _labels.Where(l => UsesLabels || !_auto.Contains(l)).Select(l => l.Copy()).ToList(), Structs = Structs.Select(s => s.Definition.Copy()).ToList(),
         };
+        TemplateEngine.FixSpecial(built, Series); // 表で SM や SD を入れたとき
+        return built;
     }
 }

@@ -62,20 +62,59 @@ public class CoreTests
         Assert.Equal(["LD X1", "OUT X0"], r.Select(l => l.ToString()));
     }
 
+    /// <summary>SM と SD は番号ごとに役割が決まっているので、どの方法でも変わらない。</summary>
+    [Fact]
+    public void Special_devices_are_never_changed()
+    {
+        const string body = "LD SM400\nAND SD0.5\nMOV SD0Z1 D400\nMOV K4SM410 D401\nOUT M400\nAND sm401";
+        var (text, added) = TemplateEngine.DevicesToVariables(body, PlcSeries.IqR, false, group: true);
+        Assert.Equal("LD SM400\nAND SD0.5\nMOV SD0Z(n) D(m)\nMOV K4SM410 D(m+1)\nOUT M(k)\nAND SM401", text.ReplaceLineEndings("\n"));
+        Assert.Empty(TemplateEngine.FindProblems(text));
+        Assert.Empty(TemplateEngine.DevicesToVariables(text, PlcSeries.IqR, false, group: true).Added);
+        var table = new DeviceTable(new() { Body = text, Variables = added });
+        Assert.Equal(["SM400", "SD0.5", "SD0", "SM410", "SM401"], table.Rows.Where(r => r.IsFixed).Select(r => r.Key));
+        foreach (var r in table.Rows) r.SetValue("7", PlcSeries.IqR); // 全部の行に別の番号を入れても
+        table.Update(PlcSeries.IqR);
+        Assert.Equal(["LD SM400", "AND SD0.5", "MOV SD0Z7 D7", "MOV K4SM410 D7", "OUT M7", "AND SM401"],
+            TemplateEngine.Apply(InstructionList.Parse(text), new Dictionary<string, string>(), PlcSeries.IqR, table.Devices).Select(l => l.ToString()));
+    }
+
+    [Fact]
+    public void Special_devices_registered_as_variables_go_back()
+    {
+        var t = new LadderTemplate
+        {
+            Name = "A", Body = "LD SM(n)\nAND SM(n+12)\nAND SD(k).5\nMOV {m} D(n)\nMOV SD(k)Z(j) D(j)\nOUT M(q)",
+            Variables = [new() { Name = "n", Default = "400" }, new() { Name = "k", Default = "0" }, new() { Name = "m", Default = "SD210" }, new() { Name = "j", Default = "1" }, new() { Name = "q", Default = "5" }],
+            Comments = new() { ["SM(n)"] = "常時ON", ["SD(k).5"] = "ビット", ["D(n)"] = "年" }, Order = ["SM(n+12)", "SM(n)", "D(n)"],
+        };
+        TemplateEngine.MakeAllVariable(t, PlcSeries.IqR);
+        Assert.Equal("LD SM400\nAND SM412\nAND SD0.5\nMOV SD210 D(n)\nMOV SD0Z(j) D(j)\nOUT M(q)", t.Body.ReplaceLineEndings("\n"));
+        Assert.Equal(["n", "j", "q"], t.Variables.Select(v => v.Name)); // n は D(n) でまだ使う
+        Assert.Equal([("SM400", "常時ON"), ("SD0.5", "ビット"), ("D(n)", "年")], t.Comments.Select(c => (c.Key, c.Value)));
+        Assert.Equal(["SM412", "SM400", "D(n)"], t.Order);
+        // 初期値を空にしてあっても、コピーした回路の番号に戻す
+        var clip = ClipTests.Formats(ClipTests.MakeCells([["LD SM400", "OUT M0"]], []));
+        var blank = new LadderTemplate { Name = "B", Body = "LD SM(n)\nOUT M(m)", Variables = [new() { Name = "n" }, new() { Name = "m" }], Clip = clip };
+        TemplateEngine.MakeAllVariable(blank, PlcSeries.IqR);
+        Assert.Equal("LD SM400\nOUT M(m)", blank.Body.ReplaceLineEndings("\n"));
+        Assert.Null(new ClipLadder(clip).FindMismatch(InstructionList.Parse(blank.Body)));
+    }
+
     [Fact]
     public void Devices_become_variables()
     {
         var (body, added) = TemplateEngine.DevicesToVariables(
             "LD X0\nAND SM400\nOR {既存}\nMOV K4M0 D0Z1\nOUT T0 K50\nLD=\tD0.F U3\\G100", PlcSeries.IqF, false);
-        Assert.Equal("LD X(n)\nAND SM(m)\nOR {既存}\nMOV K4M(k) D(j)Z(p)\nOUT T(q) K50\nLD= D(j).F {r}",
+        Assert.Equal("LD X(n)\nAND SM400\nOR {既存}\nMOV K4M(m) D(k)Z(j)\nOUT T(p) K50\nLD= D(k).F {q}",
             body.ReplaceLineEndings("\n"));
-        Assert.Equal(["0", "400", "0", "0", "1", "0", "U3\\G100"], added.Select(v => v.Default));
+        Assert.Equal(["0", "0", "0", "1", "0", "U3\\G100"], added.Select(v => v.Default));
         var (withK, addedK) = TemplateEngine.DevicesToVariables("OUT T0 K-5", PlcSeries.IqF, true);
         Assert.All(addedK, v => Assert.True(TemplateEngine.IsValidName(v.Name)));
         Assert.Equal("OUT T0 K-5", TemplateEngine.Substitute(withK, addedK.ToDictionary(v => v.Name, v => v.Default), PlcSeries.IqF));
     }
 
-    // デバイス番号は、種類を問わず1つも固定のまま残さない
+    // SM と SD を除いて、デバイス番号を1つも固定のまま残さない
     [Fact]
     public void Every_device_becomes_a_variable()
     {
@@ -84,14 +123,15 @@ public class CoreTests
         var (text, added) = TemplateEngine.DevicesToVariables(body, PlcSeries.IqR, false, group: true);
         Assert.Empty(TemplateEngine.FindProblems(text));
         Assert.Empty(TemplateEngine.DevicesToVariables(text, PlcSeries.IqR, false, group: true).Added);
-        Assert.Contains("MOV D(k) D(k+1)", text);
-        Assert.Contains("AND SM(m)", text);
-        Assert.DoesNotMatch("[A-Z][0-9]+[^A-Z(]", text.Replace("K4", ""));
+        Assert.Contains("MOV D(n) D(n+1)", text);
+        Assert.StartsWith("LD SM400\nAND SM412", text);
+        Assert.Contains("LD= SD8 W(", text);
+        Assert.DoesNotMatch("[A-Z][0-9]+[^A-Z(]", text.Replace("K4", "").Replace("SM400", "").Replace("SM412", "").Replace("SD8", ""));
         string Named(string device) => added.Single(v => device.EndsWith(v.Default) && TemplateEngine.Substitute(text, new Dictionary<string, string> { [v.Name] = v.Default }, PlcSeries.IqR).Contains(device)).Name;
         // 初期値のままなら元の回路に戻り、変えた番号は使っている場所すべてに入る
         var values = added.ToDictionary(v => v.Name, v => v.Default);
         Assert.Equal(body, Apply(text, PlcSeries.IqR, values.Select(p => (p.Key, p.Value)).ToArray()));
-        (values["k"], values[Named("P5")], values[Named("Z2")], values[Named("U3E0\\G100")]) = ("8000", "12", "7", "U3E1\\G5");
+        (values["n"], values[Named("P5")], values[Named("Z2")], values[Named("U3E0\\G100")]) = ("8000", "12", "7", "U3E1\\G5");
         var result = Apply(text, PlcSeries.IqR, values.Select(p => (p.Key, p.Value)).ToArray());
         Assert.Contains("MOV D8000 D8001", result);
         Assert.Contains("LD D8000.5", result);

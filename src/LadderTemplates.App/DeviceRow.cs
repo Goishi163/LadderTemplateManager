@@ -37,7 +37,7 @@ public class DeviceRow(DeviceEntry entry, string comment, Func<string, string> r
         get => Entry.Device;
         set
         {
-            if (value == Entry.Device) return;
+            if (value == Entry.Device || Entry.IsFixed) return;
             // 空にしたら、自動の番号 (先頭の行は未入力) に戻す
             Entry.Typed = string.IsNullOrWhiteSpace(value) && !Entry.IsMaster ? null : value ?? "";
             changed();
@@ -66,6 +66,7 @@ public class DeviceRow(DeviceEntry entry, string comment, Func<string, string> r
         : Entry.Warning.Length > 0 ? Entry.Warning
         : Entry.IsManual ? "個別に変更中(空で自動)"
         : Entry.FbType.Length > 0 ? $"FB {Entry.FbType} のインスタンス名"
+        : Entry.IsFixed ? "番号は固定"
         : Entry.BitOf != null ? "" : !Entry.IsMaster ? "自動"
         : !Entry.IsUsed ? "先頭番号(回路では使っていません)" : "";
     public IBrush StatusBrush => IsBlank ? Gray : Entry.Error.Length > 0 ? Red : Entry.Warning.Length > 0 || Entry.IsManual ? Orange : Gray;
@@ -74,7 +75,7 @@ public class DeviceRow(DeviceEntry entry, string comment, Func<string, string> r
     public bool CanEdit(string column) => column switch
     {
         nameof(Comment) => HasComment,
-        nameof(Device) => Entry.BitOf == null,
+        nameof(Device) => Entry.BitOf == null && !Entry.IsFixed,
         _ => isTemplate && Entry.IsMaster,
     };
     public string Get(string column) => column switch { nameof(Device) => Device, nameof(Comment) => Comment, _ => Label };

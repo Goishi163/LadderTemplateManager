@@ -13,10 +13,15 @@ public static partial class TemplateEngine
     [GeneratedRegex(@"\{\s*(?<name>" + NamePattern + ")" + OffsetPattern + @"\}")]
     private static partial Regex BraceRegex();
 
+    // SM400Z(n) のように、番号の変わらない SM と SD の後ろに付くインデックスも変数にできる
     [GeneratedRegex(@"\{\s*(?<name>" + NamePattern + ")" + OffsetPattern + @"\}"
-        + @"|(?<=^|[^A-Z0-9_]|(?<![A-Z0-9_])K\d)(?<pre>" + Device.Prefixes + @"|K)\(\s*(?<name>" + NamePattern + ")" + OffsetPattern + @"\)",
+        + @"|(?<=^|[^A-Z0-9_]|(?<![A-Z0-9_])K\d|(?<![A-Z0-9_])(?:K\d)?S[MD]\d+)(?<pre>" + Device.Prefixes + @"|K)\(\s*(?<name>" + NamePattern + ")" + OffsetPattern + @"\)",
         RegexOptions.IgnoreCase)]
     private static partial Regex VariableRegex();
+
+    /// <summary>番号を直接書いた SM と SD。K4SM400 や SD0.5、SD0Z(n) の形も含む。</summary>
+    [GeneratedRegex(@"^@?(?:K\d)?(?<key>S[MD]\d+(?:\.[0-9A-F])?)(?:L?Z(?:\d+|\(.*\)))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex SpecialRegex();
 
     [GeneratedRegex("^" + NamePattern + "$")]
     private static partial Regex NameRegex();
@@ -50,6 +55,7 @@ public static partial class TemplateEngine
         var keys = new List<string>();
         foreach (var arg in lines.SelectMany(l => l.Operands).Where(a => !a.StartsWith('"')))
         {
+            if (SpecialRegex().Match(arg) is { Success: true } special) keys.Add(special.Groups["key"].Value.ToUpperInvariant());
             var found = VariableRegex().Matches(arg);
             foreach (Match m in found)
             {
@@ -74,6 +80,13 @@ public static partial class TemplateEngine
     /// <summary>値を入れた後のデバイスに、コメントを付けられるか。</summary>
     public static bool IsCommentable(string device) =>
         !Device.IsConstant(device) && !Regex.IsMatch(device, @"^(N\d+|U[0-9A-F]+|J\d+)$", RegexOptions.IgnoreCase);
+
+    /// <summary>特殊リレー (SM) か特殊レジスタ (SD) か。番号ごとに役割が決まっているので、番号を変えない。</summary>
+    public static bool IsSpecial(string device, PlcSeries series) =>
+        Device.TryParse(device, series, out var prefix, out _, out _) && prefix is "SM" or "SD";
+
+    /// <summary>CommentKeys が返した書き方が、番号を直接書いた SM か SD か。</summary>
+    public static bool IsSpecialKey(string key) => SpecialRegex().IsMatch(key);
 
     /// <summary>変数の前に付いている種類。M(n) なら M、{名前} なら空。</summary>
     public static List<string> PrefixesOf(IEnumerable<LadderLine> lines, string name) =>
@@ -175,7 +188,7 @@ public static partial class TemplateEngine
     /// 命令に直接書かれたデバイスを、すべて変数に置き換える。元の番号は初期値になる。
     /// group が true なら、番号の近いデバイスを M(n) M(n+1) のように1つの先頭番号にまとめる。
     /// X と Y は配線で決まり連番とは限らないので、まとめない。
-    /// 特殊リレー/レジスタ (SM/SD) なども、番号ごとに意味が決まっているのでまとめない。
+    /// 特殊リレー/レジスタ (SM/SD) は、番号ごとに役割が決まっているので変数にせず、番号のまま残す。
     /// X(n) のように種類は残し、番号だけを変数にする。U3E0\G100 などは番号だけを取り出せないので、{n} で全体を変数にする。
     /// </summary>
     public static (string Body, List<TemplateVariable> Added) DevicesToVariables(
@@ -217,12 +230,13 @@ public static partial class TemplateEngine
         foreach (var d in found.OrderBy(d => d.Prefix, StringComparer.Ordinal).ThenBy(d => d.Number))
         {
             var last = clusters.LastOrDefault();
-            if (group && last != null && last[0].Prefix == d.Prefix && d.Prefix is not ("" or "X" or "Y" or "DX" or "DY" or "SM" or "SD" or "P" or "I" or "N" or "Z" or "LZ")
+            if (group && last != null && last[0].Prefix == d.Prefix && d.Prefix is not ("" or "X" or "Y" or "DX" or "DY" or "P" or "I" or "N" or "Z" or "LZ")
                 && d.Number - last[^1].Number <= GroupGap) last.Add(d);
             else clusters.Add([d]);
         }
         foreach (var c in clusters.OrderBy(c => c.Min(d => d.Order)))
         {
+            if (IsSpecial(c[0].Device, series)) { foreach (var d in c) map[d.Device] = d.Device; continue; }
             if (c.Count == 1) { map[c[0].Device] = Single(c[0].Device); continue; }
             // まとまりごとに n, m, k … と名付ける。飛び離れた番号は別のまとまりなので、別の名前になる
             var name = BaseNames().First(used.Add);
@@ -259,6 +273,54 @@ public static partial class TemplateEngine
 
         // 以前の版が作った {X0} のような、番号がそのまま名前になっている変数を X(n) の形に直す
         ToLetters(t, series, n => IsDeviceName(n, series));
+        FixSpecial(t, series);
+    }
+
+    /// <summary>以前の版で SM(n) や SD(n) として登録した変数を、登録したときの番号に戻す。コメントと並び順も移す。</summary>
+    public static void FixSpecial(LadderTemplate t, PlcSeries series)
+    {
+        var lines = InstructionList.Parse(t.Body);
+        var map = new Dictionary<string, string>(); // SM(n) → SM400
+        var names = new HashSet<string>();
+        List<LadderLine>? original = null;
+        for (var i = 0; i < lines.Count; i++)
+            for (var j = 0; j < lines[i].Args.Count; j++)
+                foreach (Match m in VariableRegex().Matches(lines[i].Args[j]))
+                {
+                    var pre = m.Groups["pre"].Value.ToUpperInvariant();
+                    var value = t.Variables.FirstOrDefault(v => v.Name == Name(m))?.Default.Trim() ?? "";
+                    var device = "";
+                    try { if (value.Length > 0) device = Device.Add(pre + value, Offset(m), series); }
+                    catch (LadderFormatException) { }
+                    // 初期値を空にしてあるときは、コピーした回路に残っている番号を使う
+                    if (device.Length == 0 && pre is "SM" or "SD" && (original ??= OriginalLines(t, lines)).Count > 0)
+                        Device.TrySplit(original[i].Args.ElementAtOrDefault(j) ?? "", series, out _, out device, out _, out _);
+                    if (!IsSpecial(device, series)) continue;
+                    map.TryAdd(KeyOf(m), device.ToUpperInvariant());
+                    names.Add(Name(m));
+                }
+        if (map.Count == 0) return;
+        t.Body = VariableRegex().Replace(t.Body, m => map.GetValueOrDefault(KeyOf(m), m.Value));
+        string Move(string key) => map.FirstOrDefault(p => key == p.Key || key.StartsWith(p.Key + ".")) is { Key: not null } p ? p.Value + key[p.Key.Length..] : key;
+        var comments = new Dictionary<string, string>();
+        foreach (var (key, comment) in t.Comments) comments.TryAdd(Move(key), comment);
+        t.Comments = comments;
+        t.Order = t.Order.Select(Move).Distinct().ToList();
+        var used = FindVariables(t.Body);
+        t.Variables = t.Variables.Where(v => !names.Contains(v.Name) || used.Contains(v.Name)).ToList();
+    }
+
+    /// <summary>コピーした回路の命令を、本文の行に合わせて並べる。合わなければ空。</summary>
+    private static List<LadderLine> OriginalLines(LadderTemplate t, List<LadderLine> lines)
+    {
+        if (t.Clip == null) return [];
+        try
+        {
+            var source = new Queue<LadderLine>(InstructionList.Parse(new ClipLadder(t.Clip).Body).Where(l => !l.IsStatement));
+            if (source.Count != lines.Count(l => !l.IsStatement)) return [];
+            return lines.Select(l => l.IsStatement ? l : source.Dequeue()).ToList();
+        }
+        catch (LadderFormatException) { return []; }
     }
 
     /// <summary>{起動} のような変数を、初期値の種類を使って X(n) の形に直す。コメントも新しい書き方へ移す。</summary>

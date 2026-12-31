@@ -16,6 +16,9 @@ public sealed class DeviceEntry
     /// <summary>D(n).5 のように、ほかの行のビットを指す行。コメントだけを付けられる。</summary>
     public DeviceEntry? BitOf { get; init; }
 
+    /// <summary>SM と SD。番号ごとに役割が決まっているので、番号を変えられない。コメントだけを付けられる。</summary>
+    public bool IsFixed { get; init; }
+
     /// <summary>この変数が FB のインスタンス名なら、FB の名前。</summary>
     public string FbType { get; init; } = "";
     public bool IsLabel => Core.Label.IsLabel(Device);
@@ -77,6 +80,11 @@ public sealed class DeviceTable
         }
         foreach (var key in TemplateEngine.CommentKeys(lines))
         {
+            if (TemplateEngine.IsSpecialKey(key))
+            {
+                Rows.Add(new() { Key = key, Prefix = key[..2], Offset = 0, Variable = new() { Name = key }, IsMaster = false, IsUsed = true, IsFixed = true });
+                continue;
+            }
             var dot = key.Length - SuffixOf(key).Length;
             if (dot == key.Length || Rows.FirstOrDefault(r => r.Key == key[..dot]) is not { } word) continue;
             Rows.Insert(Rows.FindLastIndex(r => r == word || r.BitOf == word) + 1, new()
@@ -91,6 +99,7 @@ public sealed class DeviceTable
         foreach (var r in Rows)
         {
             (r.Error, r.Warning, r.IsManual) = ("", "", false);
+            if (r.IsFixed) { r.Device = r.Key; continue; }
             if (r.BitOf is { } word) { r.Device = word.Error.Length > 0 || word.Device.Length == 0 ? "" : word.Device + SuffixOf(r.Key); continue; }
             if (r.IsMaster) { master = r; UpdateMaster(r, series); }
             else UpdatePart(r, master!, series);
