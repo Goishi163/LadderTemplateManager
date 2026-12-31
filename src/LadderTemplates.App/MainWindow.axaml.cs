@@ -68,7 +68,7 @@ public partial class MainWindow : Window
     {
         var ranges = Vm.DeviceComments();
         if (ranges.Count == 0) { Vm.Status = "コピーするコメントがありません。"; return; }
-        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         foreach (var range in ranges)
         {
             var item = new MenuItem { Header = $"{range.Title}  ({range.Comments.Count}個)" };

@@ -21,7 +21,8 @@
             <app:RibbonButton Text="ニモニックをコピー" Icon="M4,5 H20 M4,10 H15 M4,15 H20 M4,20 H12" Click="CopyListing_Click" IsEnabled="{Binding IsReady}" />
           </StackPanel>
         </DockPanel></Border>
-        <Border Classes="ribbonGroup" IsVisible="{Binding CanUseDevices}"><DockPanel>
+        <!-- 使えないときも隠さない。右のボタンの位置が動くため -->
+        <Border Classes="ribbonGroup" IsEnabled="{Binding CanUseDevices}"><DockPanel>
           <TextBlock DockPanel.Dock="Bottom" Text="出力" Classes="label" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
           <StackPanel VerticalAlignment="Center">
             <RadioButton Content="ラベルのまま" GroupName="Output" MinHeight="26" IsChecked="{Binding UseLabels}" />

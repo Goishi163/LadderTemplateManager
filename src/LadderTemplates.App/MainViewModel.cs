@@ -115,12 +115,10 @@ public partial class MainViewModel : ObservableObject
     public bool HidesTable { get => Settings.HidesTable; set { if (value != Settings.HidesTable) { Settings.HidesTable = value; ViewChanged(); } } }
     /// <summary>テンプレートを選んでいないときは、隠していても一覧を出す。</summary>
     public bool ShowsList => !HidesList || !HasSelection;
-    public string ListButtonText => HidesList ? "▶ 一覧を出す" : "◀ 一覧を隠す";
-    public string TableButtonText => HidesTable ? "▶ 表を出す" : "◀ 表を隠す";
 
     private void ViewChanged()
     {
-        foreach (var name in new[] { nameof(HidesList), nameof(HidesTable), nameof(ShowsList), nameof(ListButtonText), nameof(TableButtonText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HidesList), nameof(HidesTable), nameof(ShowsList) }) OnPropertyChanged(name);
         try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
