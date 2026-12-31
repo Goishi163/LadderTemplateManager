@@ -60,7 +60,7 @@
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" HorizontalAlignment="Center" />
     </StackPanel>
 
-    <Grid Grid.Column="1" RowDefinitions="Auto,1.2*,Auto,*,Auto" IsVisible="{Binding HasSelection}">
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" IsVisible="{Binding HasSelection}">
       <StackPanel Spacing="2">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" IsVisible="{Binding CanUseDevices}">
@@ -73,37 +73,35 @@
         <TextBlock Text="{Binding Selected.Template.Description, FallbackValue=''}" TextWrapping="Wrap" Foreground="#444" />
       </StackPanel>
 
-      <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="10,8">
-        <Grid RowDefinitions="Auto,*">
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-          <TextBlock Text="文字置換" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
-          <ItemsControl ItemsSource="{Binding Replaces}">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="app:ReplaceRow">
-                <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                  <TextBox Text="{Binding From}" Width="80" MinHeight="28" Padding="8,3" AutomationProperties.Name="置換前" />
-                  <TextBlock Text="を" VerticalAlignment="Center" Margin="6,0" />
-                  <TextBox Text="{Binding To}" Width="120" MinHeight="28" Padding="8,3" Watermark="例: 動作" AutomationProperties.Name="置換後" />
-                  <TextBlock Text="に" VerticalAlignment="Center" Margin="6,0,0,0" />
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Button Content="追加" Padding="8,3" Click="AddReplace_Click" />
-        </StackPanel>
-        <Grid Grid.Row="1" ColumnDefinitions="250,12,*">
-        <app:SheetGrid Title="変数の値" Compact="True" Grouped="False" Edited="Sheet_Edited" Rows="{Binding Values}" Series="{Binding Settings.Series}"
-                       Columns="変数,Label,70,r|値,Value,*,|種類,Kind,76,rx" />
-        <app:SheetGrid Grid.Column="2" Title="使用するデバイス" Edited="Sheet_Edited" Rows="{Binding Rows}" Series="{Binding Settings.Series}"
-                       Columns="変数,Label,110,r|デバイス,Device,130,|コメント,Comment,*,|状態,Status,170,rx" />
-        </Grid>
-        </Grid>
-      </Border>
-      <GridSplitter Grid.Row="2" ResizeDirection="Rows" Height="10" Background="Transparent" />
-
-      <Border Grid.Row="3" Classes="panel" ClipToBounds="True">
+      <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" ClipToBounds="True">
         <TabControl Name="Tabs" Padding="0">
+          <TabItem Header="デバイス入力" FontSize="14">
+            <Grid RowDefinitions="Auto,*" Margin="10,6,10,8">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <TextBlock Text="文字置換" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <ItemsControl ItemsSource="{Binding Replaces}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="app:ReplaceRow">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                      <TextBox Text="{Binding From}" Width="80" MinHeight="28" Padding="8,3" AutomationProperties.Name="置換前" />
+                      <TextBlock Text="を" VerticalAlignment="Center" Margin="6,0" />
+                      <TextBox Text="{Binding To}" Width="120" MinHeight="28" Padding="8,3" Watermark="例: 動作" AutomationProperties.Name="置換後" />
+                      <TextBlock Text="に" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Content="追加" Padding="8,3" Click="AddReplace_Click" />
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="250,12,*">
+            <app:SheetGrid Title="変数の値" Compact="True" Grouped="False" Edited="Sheet_Edited" Rows="{Binding Values}" Series="{Binding Settings.Series}"
+                           Columns="変数,Label,70,r|値,Value,*,|種類,Kind,76,rx" />
+            <app:SheetGrid Grid.Column="2" Title="使用するデバイス" Edited="Sheet_Edited" Rows="{Binding Rows}" Series="{Binding Settings.Series}"
+                           Columns="変数,Label,110,r|デバイス,Device,130,|コメント,Comment,*,|状態,Status,170,rx" />
+            </Grid>
+            </Grid>
+          </TabItem>
           <TabItem Header="ラダー" FontSize="14">
             <ScrollViewer HorizontalScrollBarVisibility="Auto">
               <app:LadderView Diagram="{Binding Diagram}" HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -143,7 +141,7 @@
         </TabControl>
       </Border>
 
-      <StackPanel Grid.Row="4" Margin="0,10,0,0" Spacing="6">
+      <StackPanel Grid.Row="2" Margin="0,10,0,0" Spacing="6">
         <TextBlock Text="{Binding Problem}" Classes="error" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Content="GX Works3へコピー" Classes="accent" IsVisible="{Binding IsClip}" IsEnabled="{Binding IsReady}" Click="CopyClip_Click" />
