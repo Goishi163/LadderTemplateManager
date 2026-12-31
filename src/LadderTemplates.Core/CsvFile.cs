@@ -4,7 +4,7 @@ namespace LadderTemplates.Core;
 
 /// <summary>
 /// GX Works3 のラベルと構造体の画面で読み書きできる CSV。
-/// 書式は GX Works3 オペレーティングマニュアル (SH-081214) による。UTF-16LE (BOMあり)、タブ区切り、全項目を " で囲む、行末は CR+LF。
+/// GX Works3 1.130 が書き出した実物に合わせてある。UTF-16LE (BOMあり)、タブ区切り、全項目を " で囲む、行末は LF。
 /// </summary>
 public static class CsvFile
 {

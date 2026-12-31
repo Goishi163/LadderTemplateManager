@@ -101,6 +101,13 @@ public class LabelTests
             var back = LabelTable.ReadCsv(Encoding.UTF8.GetBytes(csv));
             Assert.Equal(("起動SW", global ? "X0" : "", "○○起動"), (back[0].Name, back[0].Device, back[0].Comment));
         }
+        // GX Works3 1.130 が書き出したローカルラベルの CSV と同じ形 (27列、行末は LF、型は BOOL など)
+        LabelDefinition[] real = [new() { Name = "FbPou_1", DataType = "FbPou", Class = "VAR" }, new() { Name = "起動SW", DataType = "ビット", Class = "VAR" }];
+        var text = LabelTable.BuildCsv(real, false);
+        Assert.StartsWith("\"（プロジェクト未設定）\"\n\"クラス\"\t\"ラベル名\"\t\"データ型\"\t", text);
+        Assert.EndsWith("\n\"VAR\"\t\"起動SW\"\t\"BOOL\"" + string.Concat(Enumerable.Repeat("\t\"\"", 24)) + "\n", text);
+        Assert.Equal(["FbPou", "ビット"], LabelTable.ReadCsv(Encoding.UTF8.GetBytes(text)).Select(l => l.DataType));
+        Assert.Equal(["INT(0..9)", "STRING(32)", "STRUCT1(0..1)"], new[] { "ワード[符号付き](0..9)", "文字列(32)", "STRUCT1(0..1)" }.Select(LabelTable.ToCsvType));
         Assert.Throws<LadderFormatException>(() => LabelTable.ReadCsv("a,b"u8.ToArray()));
         Assert.True(LabelTable.IsBasicType("ワード[符号なし]/ビット列[16ビット](0..2)"));
         Assert.True(LabelTable.IsBasicType("文字列[Unicode](32)"));

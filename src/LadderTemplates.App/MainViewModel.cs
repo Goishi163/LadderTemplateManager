@@ -319,7 +319,7 @@ public partial class MainViewModel : ObservableObject
         List<string> notes = [];
         if (assignment.Instances.Count > 0)
             notes.Add($"FBのインスタンス {string.Join("、", assignment.Instances)} は、デバイスに置き換えられないのでラベルのまま出力します。FBの中のラベルも変わりません。");
-        if (IsClip) notes.Add("GX Works3からコピーした回路の置き換えは、実物でまだ確かめていません。貼り付けた後に、デバイスになっているか確認してください。");
+        if (IsClip) notes.Add("貼り付けた後に、ラベルがデバイスになっているか確認してください。");
         AssignNote = string.Join("\n", notes);
     }
 

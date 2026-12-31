@@ -26,17 +26,44 @@ public sealed class StructDefinition
 /// <summary>
 /// ラベルと構造体の定義を、GX Works3 のラベルエディタとやりとりする。
 /// 列の名前と並びは GX Works3 オペレーティングマニュアル (SH-081214)「5.2 ラベルの登録」の画面による。
-/// ラベルエディタへは表のまま貼り付けられる (同 付録「サンプルプログラムを使用する方法」)。CSV は列の見出しが合う列だけが取り込まれる。
+/// ラベルエディタへは表のまま貼り付けられる (同 付録「サンプルプログラムを使用する方法」)。
+/// CSV は、GX Works3 1.130 がローカルラベルと構造体から書き出した実物と同じ形にする。
 /// </summary>
 public static class LabelTable
 {
     public const string NameHeader = "ラベル名", TypeHeader = "データ型", ClassHeader = "クラス", DeviceHeader = "割付け(デバイス/ラベル)",
-        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "Japanese/日本語(表示対象)";
+        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "コメント", JapaneseHeader = "Japanese/日本語";
+
+    /// <summary>GX Works3 1.130 が書き出す CSV の列。取り込むときは、見出しの合う列だけが使われる。</summary>
+    private static readonly string[] CsvHeader =
+    [
+        ClassHeader, NameHeader, TypeHeader, ConstantHeader, InitialHeader, DeviceHeader, "アドレス", CommentHeader, "コメント2", "コメント3", "コメント4", "コメント5",
+        JapaneseHeader, "English", "Chinese Simplified/简体中文", "Korean/한국어", "Chinese Traditional/繁體中文", "German/Deutsch", "Italian/Italiano",
+        "Reserved1", "Reserved2", "Reserved3", "Reserved4", "備考", "システムラベルの関連", "システムラベル名", "属性",
+    ];
+
+    /// <summary>画面での型の名前と、CSV での名前。BOOL は実物の CSV で、ほかは予約語の一覧 (SH-081214 付4) で確かめた。</summary>
+    private static readonly (string Screen, string Csv)[] TypeNames =
+    [
+        ("ビット", "BOOL"), ("ワード[符号付き]", "INT"), ("ダブルワード[符号付き]", "DINT"), ("ワード[符号なし]/ビット列[16ビット]", "WORD"),
+        ("ダブルワード[符号なし]/ビット列[32ビット]", "DWORD"), ("単精度実数", "REAL"), ("倍精度実数", "LREAL"), ("時間", "TIME"), ("文字列", "STRING"),
+        ("文字列[Unicode]", "WSTRING"), ("ポインタ", "POINTER"), ("タイマ", "TIMER"), ("積算タイマ", "RETENTIVETIMER"), ("ロングタイマ", "LTIMER"),
+        ("ロング積算タイマ", "LRETENTIVETIMER"), ("カウンタ", "COUNTER"), ("ロングカウンタ", "LCOUNTER"),
+    ];
+
+    /// <summary>「BOOL(0..9)」を「ビット(0..9)」にする。知らない型 (構造体や FB) はそのまま。</summary>
+    public static string ToScreenType(string type) => Rename(type, t => TypeNames.FirstOrDefault(n => n.Csv == t).Screen);
+    public static string ToCsvType(string type) => Rename(type, t => TypeNames.FirstOrDefault(n => n.Screen == t).Csv);
+    private static string Rename(string type, Func<string, string?> find)
+    {
+        var name = TypeName(type);
+        return find(name) is { } to ? to + type.Trim()[name.Length..] : type;
+    }
 
     private static readonly string[] BasicTypes =
     [
         "ビット", "ワード", "ダブルワード", "単精度実数", "倍精度実数", "時間", "文字列", "ポインタ", "タイマ", "カウンタ", "ロングカウンタ", "積算タイマ",
-        "ロング積算タイマ", "ロングタイマ", "BOOL", "INT", "DINT", "WORD", "DWORD", "UINT", "UDINT", "REAL", "LREAL", "TIME", "STRING", "WSTRING",
+        "ロング積算タイマ", "ロングタイマ", "POINTER", "TIMER", "RETENTIVETIMER", "LTIMER", "LRETENTIVETIMER", "COUNTER", "LCOUNTER", "BOOL", "INT", "DINT", "WORD", "DWORD", "UINT", "UDINT", "REAL", "LREAL", "TIME", "STRING", "WSTRING",
     ];
 
     /// <summary>「STRUCT1(0..1)」や「ワード[符号付き](0..9)」から、配列の範囲などを除いた型の名前。</summary>
@@ -51,7 +78,9 @@ public static class LabelTable
     {
         var rows = CsvFile.SplitRows(CsvFile.Decode(bytes));
         if (!rows.Any(IsHeader)) throw new LadderFormatException("ラベルのCSVではないようです。「ラベル名」と「データ型」の列があるファイルを選んでください。");
-        return Read(rows);
+        var labels = Read(rows);
+        foreach (var l in labels) l.DataType = ToScreenType(l.DataType);
+        return labels;
     }
 
     private static bool IsHeader(List<string> row) => row.Any(c => c.Trim() == NameHeader) && row.Any(c => c.Trim() == TypeHeader);
@@ -59,14 +88,15 @@ public static class LabelTable
 
     private static List<LabelDefinition> Read(List<List<string>> rows)
     {
-        int name = 0, type = 1, cls = 2, device = -1, initial = -1, constant = -1, comment = -1;
+        int name = 0, type = 1, cls = 2, device = -1, initial = -1, constant = -1, comment = -1, second = -1;
         var header = rows.FindIndex(IsHeader);
         if (header >= 0)
         {
             var titles = rows[header].Select(c => c.Trim()).ToList();
             int Col(params string[] names) => titles.FindIndex(t => names.Contains(t));
             (name, type, cls, device, initial, constant) = (Col(NameHeader), Col(TypeHeader), Col(ClassHeader), Col(DeviceHeader), Col(InitialHeader), Col(ConstantHeader));
-            comment = Col("コメント") is >= 0 and var c ? c : titles.FindIndex(t => t.StartsWith("Japanese/") || t.EndsWith("(表示対象)"));
+            comment = titles.FindIndex(t => t.StartsWith("Japanese/") || t.EndsWith("(表示対象)"));
+            second = Col(CommentHeader);
             rows = rows.Skip(header + 1).ToList();
         }
         else
@@ -86,7 +116,7 @@ public static class LabelTable
             result.Add(new()
             {
                 Name = Cell(name), DataType = Cell(type), Class = Cell(cls), Device = Cell(device) is var d && d == "詳細設定" ? "" : d,
-                Initial = Cell(initial), Constant = Cell(constant), Comment = Cell(comment),
+                Initial = Cell(initial), Constant = Cell(constant), Comment = Cell(comment) is { Length: > 0 } c ? c : Cell(second),
             });
         }
         return result;
@@ -97,11 +127,20 @@ public static class LabelTable
         ? new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment }
         : [l.Name, l.DataType, l.Class, l.Initial, l.Constant, l.Comment]).ToList();
 
+    /// <summary>GX Works3 が書き出すものと同じ形の CSV。</summary>
     public static string BuildCsv(IEnumerable<LabelDefinition> labels, bool global) =>
-        string.Concat(ToRows(labels, global).Prepend(global
-                ? [NameHeader, TypeHeader, ClassHeader, DeviceHeader, InitialHeader, ConstantHeader, CommentHeader]
-                : [NameHeader, TypeHeader, ClassHeader, InitialHeader, ConstantHeader, CommentHeader])
-            .Select(r => string.Join('\t', r.Select(c => $"\"{c.Replace("\"", "\"\"")}\"")) + "\r\n"));
+        string.Concat(labels.Select(l => CsvHeader.Select(h => h switch
+            {
+                ClassHeader => l.Class,
+                NameHeader => l.Name,
+                TypeHeader => ToCsvType(l.DataType),
+                ConstantHeader => l.Constant,
+                InitialHeader => l.Initial,
+                DeviceHeader => global ? l.Device : "",
+                CommentHeader or JapaneseHeader => l.Comment,
+                _ => "",
+            }).ToArray()).Prepend(CsvHeader).Prepend(["（プロジェクト未設定）"])
+            .Select(r => string.Join('\t', r.Select(c => $"\"{c.Replace("\"", "\"\"")}\"")) + "\n"));
 
     /// <summary>
     /// 使うときに変えたラベル名を、定義にも反映する。Cyl1 を Cyl2 に変えたら、Cyl1 の定義を Cyl2 として出す。

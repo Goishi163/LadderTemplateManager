@@ -52,7 +52,10 @@ public sealed class ClipLadder
     private readonly List<(string Device, NrbfDocument.Node Node, string Text)> _comments = [];
 
     /// <summary>一緒にコピーされたデバイスコメント。</summary>
-    public IEnumerable<(string Device, string Comment)> Comments => _comments.Select(c => (c.Device, CommentTable.Clean(c.Text)));
+    public IEnumerable<(string Device, string Comment)> Comments => _comments.Select(c => (c.Device, CleanComment(c.Text)));
+
+    /// <summary>構造体のメンバのコメントは「構造体のコメント.メンバのコメント」になっていて、どちらも空だと「.」だけになる。</summary>
+    private static string CleanComment(string text) => CommentTable.Clean(text) is var c && c == "." ? "" : c;
 
     /// <summary>行間ステートメントを足せるか。回路の一部だけをコピーしたデータには、入れる場所がない。</summary>
     public bool HasStatements => _format == BlocksFormat;
@@ -350,9 +353,11 @@ public sealed class ClipLadder
         foreach (var c in _comments)
         {
             var value = c.Text;
+            // ラベルを実デバイスにしたとき、コメントのない印の「.」をデバイスのコメントにしない
+            if (CleanComment(value).Length == 0 && devices.TryGetValue(Key(c.Device, series), out var to) && !Label.IsLabel(to)) value = "";
             if (devices.TryGetValue(Key(c.Device, series), out var device)
                 && comments?.FirstOrDefault(p => Key(p.Key, series) == Key(device, series)) is { Key: not null } found
-                && found.Value != CommentTable.Clean(c.Text)) value = found.Value;
+                && found.Value != CleanComment(c.Text)) value = found.Value;
             slots.Add((c.Node, value));
         }
         foreach (var (node, value) in slots)
