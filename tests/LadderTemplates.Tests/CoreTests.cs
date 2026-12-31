@@ -278,7 +278,6 @@ public class CoreTests
 
             store.SaveSettings(new() { Series = PlcSeries.IqR });
             Assert.Equal(PlcSeries.IqR, store.LoadSettings().Series);
-            Assert.True(File.Exists(store.WriteOutput("a/b:c", "x", DateTime.Now)));
         }
         finally { Directory.Delete(dir, true); }
     }

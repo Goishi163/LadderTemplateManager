@@ -79,24 +79,6 @@ public partial class EditWindow : Window
     private void DeleteMembers(List<ISheetRow> rows) => Vm.DeleteMembers(rows);
     private void AddStruct_Click(object? sender, RoutedEventArgs e) => Vm.AddStruct();
     private void DeleteStruct_Click(object? sender, RoutedEventArgs e) => Vm.DeleteStruct();
-    private void ImportLabels_Click(object? sender, RoutedEventArgs e) => ImportDefinitions(l => Vm.MergeLabels(l));
-    private void ImportMembers_Click(object? sender, RoutedEventArgs e) => ImportDefinitions(l => Vm.MergeMembers(l));
-
-    private async void ImportDefinitions(Action<List<LabelDefinition>> merge)
-    {
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(new()
-            { Title = "GX Works3のラベルか構造体の画面からエクスポートしたCSV", FileTypeFilter = [new("CSV") { Patterns = ["*.csv"] }] });
-            if (files.Count == 0) return;
-            await using var s = await files[0].OpenReadAsync();
-            using var m = new MemoryStream();
-            await s.CopyToAsync(m);
-            merge(LabelTable.ReadCsv(m.ToArray()));
-        }
-        catch (Exception ex) { await Dialogs.Message(this, "CSVを取り込めませんでした", ex.Message); }
-    }
-
     /// <summary>ラダー図の回路をダブルクリックして、その上にステートメントを直接入力する。</summary>
     private void SetUpStatementBox()
     {

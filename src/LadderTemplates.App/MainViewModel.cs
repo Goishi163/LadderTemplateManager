@@ -71,6 +71,11 @@ public partial class MainViewModel : ObservableObject
     private LabelAssignment? _assignment;
     partial void OnUseDevicesChanged(bool value) => Update();
 
+    /// <summary>回路で使っていないラベルが登録されているか。同じプログラムへ番号を変えて何度も貼り付けると名前が重複するので、ふだんは出さない。</summary>
+    [ObservableProperty] private bool _hasUnusedLabels;
+    [ObservableProperty] private bool _showsUnusedLabels;
+    partial void OnShowsUnusedLabelsChanged(bool value) { if (Selected != null && _table != null) UpdateLabels(); }
+
     public bool HasDefinitions => DefinitionCopies.Count > 0;
     public ObservableCollection<ReplaceRow> Replaces { get; } = [];
 
@@ -370,7 +375,11 @@ public partial class MainViewModel : ObservableObject
         }
 
         var instances = used.Where(r => r.FbType.Length > 0).Select(r => Label.BaseName(r.Device)).ToHashSet();
-        List<LabelRow> shown = Labels.Where(r => !UseDevices || instances.Contains(r.Name) || fbs.Contains(LabelTable.TypeName(r.DataType))).ToList();
+        // 変数にしていないラベルは、回路の文字に名前がそのまま残っている
+        var inCircuit = rows.Select(r => used.Any(u => Label.BaseName(u.Variable.Default) == r.Source.Name) || t.Body.Contains(r.Source.Name)).ToList();
+        HasUnusedLabels = labels && !UseDevices && inCircuit.Contains(true) && inCircuit.Contains(false);
+        var hidesUnused = HasUnusedLabels && !ShowsUnusedLabels;
+        List<LabelRow> shown = Labels.Where((r, i) => UseDevices ? instances.Contains(r.Name) || fbs.Contains(LabelTable.TypeName(r.DataType)) : !hidesUnused || inCircuit[i]).ToList();
         if (!shown.SequenceEqual(ShownLabels)) ShownLabels = shown;
 
         List<string> notes = [];
@@ -395,10 +404,6 @@ public partial class MainViewModel : ObservableObject
         else foreach (var (old, now) in DefinitionCopies.Zip(copies)) (old.Labels, old.Global) = (now.Labels, now.Global);
     }
 
-    /// <summary>ラベルと構造体の定義を、GX Works3 で取り込める CSV にして保存する。</summary>
-    public List<string> WriteDefinitions() => DefinitionCopies.Select(c =>
-        Store.WriteOutput($"{OutputName}_{c.Title}", LabelTable.BuildCsv(c.Labels, c.Global), DateTime.Now)).ToList();
-
     public List<ClipFormat> BuildClip()
     {
         var comments = new Dictionary<string, string>();
@@ -406,8 +411,4 @@ public partial class MainViewModel : ObservableObject
         if (UseDevices) foreach (var a in Assigns.Where(a => a.Comment.Length > 0)) comments[a.Device] = a.Comment;
         return _clip!.Build(_completed, Settings.Series, comments);
     }
-
-    /// <summary>出力するファイルの名前。同じタイトルのテンプレートがほかにあれば、どちらかわかるように使うものを付ける。</summary>
-    private string OutputName => (Selected!.Template is var t && _all.Any(o => o != t && o.Name == t.Name) ? string.Join('_', t.Uses.Prepend(t.Name)) : t.Name)
-        + (UseDevices ? "_実デバイス" : "");
 }

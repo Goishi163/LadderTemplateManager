@@ -84,16 +84,6 @@ public sealed class TemplateStore
 
     public void SaveSettings(AppSettings s) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(s, Json));
 
-    /// <summary>ラベルか構造体の定義をCSVに書き出し、そのパスを返す。</summary>
-    public string WriteOutput(string templateName, string csv, DateTime now)
-    {
-        var bad = Path.GetInvalidFileNameChars().Concat("\\/:*?\"<>|").ToHashSet();
-        var name = new string(templateName.Select(c => bad.Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray());
-        var path = Path.Combine(OutputFolder, $"{name}_{now:yyyyMMdd_HHmmss}.csv");
-        CsvFile.Write(path, csv);
-        return path;
-    }
-
     private static void WriteAtomic(string path, string text)
     {
         File.WriteAllText(path + ".tmp", text);

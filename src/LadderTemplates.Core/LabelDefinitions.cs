@@ -31,50 +31,11 @@ public sealed class StructDefinition
 /// ラベルと構造体の定義を、GX Works3 のラベルエディタとやりとりする。
 /// 列の名前と並びは GX Works3 オペレーティングマニュアル (SH-081214)「5.2 ラベルの登録」の画面による。
 /// ラベルエディタへは表のまま貼り付けられる (同 付録「サンプルプログラムを使用する方法」)。
-/// CSV は、GX Works3 1.130 が書き出した実物と同じ形にする。
 /// </summary>
 public static class LabelTable
 {
     public const string NameHeader = "ラベル名", TypeHeader = "データ型", ClassHeader = "クラス", DeviceHeader = "割付け(デバイス/ラベル)",
-        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "コメント", JapaneseHeader = "Japanese/日本語", AccessHeader = "外部機器からのアクセス";
-
-    /// <summary>GX Works3 1.130 が書き出す CSV の列。取り込むときは、見出しの合う列だけが使われる。</summary>
-    private static readonly string[] CsvHeader =
-    [
-        ClassHeader, NameHeader, TypeHeader, ConstantHeader, InitialHeader, DeviceHeader, "アドレス", CommentHeader, "コメント2", "コメント3", "コメント4", "コメント5",
-        JapaneseHeader, "English", "Chinese Simplified/简体中文", "Korean/한국어", "Chinese Traditional/繁體中文", "German/Deutsch", "Italian/Italiano",
-        "Reserved1", "Reserved2", "Reserved3", "Reserved4", "備考", "システムラベルの関連", "システムラベル名", "属性",
-    ];
-
-    /// <summary>画面での型の名前と、CSV での名前。時間、倍精度実数、Unicode の文字列、ポインタ、カウンタと、タイマの残りは、予約語の一覧 (SH-081214 付4) で確かめた。ほかは実物の CSV と同じ。</summary>
-    private static readonly (string Screen, string Csv)[] TypeNames =
-    [
-        ("ビット", "BOOL"), ("ワード[符号付き]", "INT"), ("ダブルワード[符号付き]", "DINT"), ("ワード[符号なし]/ビット列[16ビット]", "WORD"),
-        ("ダブルワード[符号なし]/ビット列[32ビット]", "DWORD"), ("単精度実数", "REAL"), ("倍精度実数", "LREAL"), ("時間", "TIME"), ("文字列", "STRING"),
-        ("文字列[Unicode]", "WSTRING"), ("ポインタ", "POINTER"), ("タイマ", "TIMER"), ("積算タイマ", "RETENTIVETIMER"), ("ロングタイマ", "LTIMER"),
-        ("ロング積算タイマ", "LRETENTIVETIMER"), ("カウンタ", "COUNTER"), ("ロングカウンタ", "LCOUNTER"),
-    ];
-
-    /// <summary>「ARRAY [0..9] OF BOOL」を「ビット(0..9)」に、「STRING[32]」を「文字列(32)」にする。知らない型 (構造体や FB) はそのまま。</summary>
-    public static string ToScreenType(string type)
-    {
-        type = type.Trim();
-        var array = Regex.Match(type, @"^ARRAY\s*\[([^\]]+)\]\s*OF\s+(.+)$", RegexOptions.IgnoreCase);
-        if (array.Success) return $"{ToScreenType(array.Groups[2].Value)}({array.Groups[1].Value.Trim()})";
-        var m = Regex.Match(type, @"^(STRING|WSTRING)\[(\d+)\]$", RegexOptions.IgnoreCase);
-        var (name, size) = m.Success ? (m.Groups[1].Value, $"({m.Groups[2].Value})") : (type, "");
-        return TypeNames.FirstOrDefault(n => n.Csv.Equals(name, StringComparison.OrdinalIgnoreCase)).Screen is { } screen ? screen + size : type;
-    }
-
-    public static string ToCsvType(string type)
-    {
-        type = type.Trim();
-        var array = Regex.Match(type, @"^(.+)\(([^()]*\.\.[^()]*)\)$");
-        if (array.Success) return $"ARRAY [{array.Groups[2].Value.Trim()}] OF {ToCsvType(array.Groups[1].Value)}";
-        var m = Regex.Match(type, @"^(文字列|文字列\[Unicode\])\((\d+)\)$");
-        var (name, size) = m.Success ? (m.Groups[1].Value, $"[{m.Groups[2].Value}]") : (type, "");
-        return TypeNames.FirstOrDefault(n => n.Screen == name).Csv is { } csv ? csv + size : type;
-    }
+        InitialHeader = "初期値", ConstantHeader = "定数", CommentHeader = "コメント", JapaneseHeader = "Japanese/日本語";
 
     private static readonly string[] BasicTypes =
     [
@@ -88,16 +49,6 @@ public static class LabelTable
 
     /// <summary>貼り付けた表を読む。見出しの行があれば見出しで、なければ「VAR…」と書かれたクラスの列を目印に並びを決める。</summary>
     public static List<LabelDefinition> Parse(string text) => Read(CommentTable.Parse(text));
-
-    /// <summary>GX Works3 のラベルエディタからエクスポートした CSV を読む。</summary>
-    public static List<LabelDefinition> ReadCsv(byte[] bytes)
-    {
-        var rows = CsvFile.SplitRows(CsvFile.Decode(bytes));
-        if (!rows.Any(IsHeader)) throw new LadderFormatException("ラベルのCSVではないようです。「ラベル名」と「データ型」の列があるファイルを選んでください。");
-        var labels = Read(rows);
-        foreach (var l in labels) l.DataType = ToScreenType(l.DataType);
-        return labels;
-    }
 
     private static bool IsHeader(List<string> row) => row.Any(c => c.Trim() == NameHeader) && row.Any(c => c.Trim() == TypeHeader);
     private static bool IsClass(string s) => s.Trim() is var c && (c == "VAR" || c.StartsWith("VAR_"));
@@ -157,25 +108,6 @@ public static class LabelTable
     public static List<string[]> ToRows(IEnumerable<LabelDefinition> labels, bool global) => labels.Select(l => global
         ? new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment, "", "", "", "", "0" }
         : [l.Name, l.DataType, l.Class, l.Initial, l.Constant, l.Comment]).ToList();
-
-    /// <summary>GX Works3 が書き出すものと同じ形の CSV。</summary>
-    public static string BuildCsv(IEnumerable<LabelDefinition> labels, bool global)
-    {
-        string[] header = global ? [.. CsvHeader, AccessHeader] : CsvHeader;
-        return string.Concat(labels.Select(l => header.Select(h => h switch
-            {
-                ClassHeader => l.Class,
-                NameHeader => l.Name,
-                TypeHeader => ToCsvType(l.DataType),
-                ConstantHeader => l.Constant,
-                InitialHeader => l.Initial,
-                DeviceHeader => global ? l.Device : "",
-                JapaneseHeader => l.Comment,
-                AccessHeader => "0",
-                _ => "",
-            }).ToArray()).Prepend(header).Prepend(["（プロジェクト未設定）"])
-            .Select(r => string.Join('\t', r.Select(c => $"\"{c.Replace("\"", "\"\"")}\"")) + "\n"));
-    }
 
     /// <summary>
     /// 使うときに変えたラベル名を、定義にも反映する。Cyl1 を Cyl2 に変えたら、Cyl1 の定義を Cyl2 として出す。

@@ -69,17 +69,7 @@ public partial class MainWindow : Window
             + "空の行のラベル名を選んでCtrl+Vを押してください。";
     });
 
-    private async void WriteDefinitions_Click(object? sender, RoutedEventArgs e) => await Guard(() =>
-    {
-        var files = Vm.WriteDefinitions();
-        Vm.Status = files.Count == 0 ? "保存する定義がありません。" : $"{files.Count}個のCSVを出力フォルダに保存しました。GX Works3の各画面で[編集]→[ファイルのインポート]から取り込めます。";
-        return Task.CompletedTask;
-    });
-
     private void Sheet_Edited() => Vm.Regroup();
-
-    private async void OpenFolder_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
-        await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(Vm.Store.OutputFolder)));
 
     private async void New_Click(object? sender, RoutedEventArgs e) => await Edit(new LadderTemplate { Category = Vm.CurrentCategory });
 
