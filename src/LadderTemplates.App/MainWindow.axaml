@@ -159,7 +159,7 @@
             <TabItem Header="{Binding LabelHeader}" FontSize="14" IsVisible="{Binding HasLabels}">
               <Grid RowDefinitions="Auto,Auto,*" Margin="10,4,10,8">
                 <WrapPanel Orientation="Horizontal">
-                  <ItemsControl ItemsSource="{Binding DefinitionCopies}">
+                  <ItemsControl ItemsSource="{Binding LabelCopies}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="app:DefinitionCopy">
@@ -167,12 +167,32 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
+                  <Button Content="要素のコメントをコピー" Padding="8,3" Margin="0,0,8,4" Click="CopyElements_Click" IsVisible="{Binding HasLabelElements}" />
                   <CheckBox Content="回路で使わないラベルも出す" Margin="0,0,0,4" MinHeight="0" IsVisible="{Binding HasUnusedLabels}" IsChecked="{Binding ShowsUnusedLabels}" />
                 </WrapPanel>
                 <TextBlock Grid.Row="1" Text="{Binding LabelNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
                            IsVisible="{Binding LabelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <app:SheetGrid Grid.Row="2" IsVisible="{Binding ShowsLabels}" ShowButtons="False" Grouped="False" Rows="{Binding ShownLabels}" Series="{Binding Settings.Series}"
                                Columns="ラベル名,Name,130,r|データ型,DataType,160,r|クラス,Class,115,r|割付け,Device,100,|初期値,Initial,90,r|定数,Constant,75,r|コメント,Comment,*,r" />
+              </Grid>
+            </TabItem>
+            <TabItem Header="構造体" FontSize="14" IsVisible="{Binding HasStructs}">
+              <Grid RowDefinitions="Auto,Auto,*" Margin="10,4,10,8">
+                <WrapPanel Orientation="Horizontal">
+                  <ItemsControl ItemsSource="{Binding StructCopies}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="app:DefinitionCopy">
+                        <Button Content="{Binding ButtonText}" Padding="8,3" Margin="0,0,8,4" Click="CopyDefinition_Click" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Content="要素のコメントをコピー" Padding="8,3" Margin="0,0,8,4" Tag="構造体" Click="CopyElements_Click" IsVisible="{Binding HasStructElements}" />
+                </WrapPanel>
+                <TextBlock Grid.Row="1" Text="{Binding StructNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
+                           IsVisible="{Binding StructNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <app:SheetGrid Grid.Row="2" ShowButtons="False" IsVisible="{Binding StructRows.Count}" Rows="{Binding StructRows}" Series="{Binding Settings.Series}"
+                               Columns="ラベル名,Name,150,r|データ型,DataType,180,r|クラス,Class,100,r|初期値,Initial,90,r|定数,Constant,75,r|コメント,Comment,*,r" />
               </Grid>
             </TabItem>
           </TabControl>

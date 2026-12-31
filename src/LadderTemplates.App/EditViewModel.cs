@@ -222,20 +222,97 @@ public partial class EditViewModel : ObservableObject
         _table.Update(Series);
         foreach (var r in Rows) r.Refresh();
         // ラベルのコメントは、デバイスの表とラベルの表のどちらで変えても同じになる
-        foreach (var (row, label) in LinkedRows())
-            if (label.Comment != row.Source) { label.Comment = row.Source; Labels.FirstOrDefault(l => l.Definition == label)?.Refresh(); }
+        foreach (var (row, label, index) in LinkedRows())
+            if (ToLabel(row, label, index)) Labels.FirstOrDefault(l => l.Definition == label)?.Refresh();
+        foreach (var e in Elements) e.Refresh();
         Draw();
     }
 
     private List<DeviceEntry> UsedLabels() => _table.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && Label.IsLabel(r.Variable.Default)).ToList();
 
-    /// <summary>デバイスの表の行と、同じラベルの定義。配列の番号が付いた行 (Data[0]) は、ラベル全体のコメントではないので除く。</summary>
-    private List<(DeviceRow Row, LabelDefinition Label)> LinkedRows() =>
+    /// <summary>デバイスの表の行と、同じラベルの定義。配列の番号が付いた行 (Data[0]) は、ラベル全体ではなく要素のコメントなので、番号も返す。</summary>
+    private List<(DeviceRow Row, LabelDefinition Label, int? Index)> LinkedRows() =>
         (from e in UsedLabels()
          let row = Rows.FirstOrDefault(r => r.Entry == e)
-         let label = _labels.FirstOrDefault(l => l.Name == e.Variable.Default)
+         let index = LabelElements.TrySplit(e.Variable.Default, out _, out var n) ? n : (int?)null
+         let label = _labels.FirstOrDefault(l => l.Name == (index == null ? e.Variable.Default : Label.BaseName(e.Variable.Default)))
          where row != null && label != null
-         select (row, label)).ToList();
+         select (row, label, index)).ToList();
+
+    /// <summary>GX Works3 は、コメントのない要素にラベル全体のコメントを出すので、回路をコピーするとそれが入ってくる。要素のコメントとは数えない。</summary>
+    private static bool IsWhole(DeviceRow row, LabelDefinition label, int? index) => index is { } i && label.GetElement(i).Length == 0 && row.Source == label.Comment;
+
+    private static bool ToLabel(DeviceRow row, LabelDefinition label, int? index)
+    {
+        if (index is not { } i)
+        {
+            if (label.Comment == row.Source) return false;
+            label.Comment = row.Source;
+        }
+        else if (IsWhole(row, label, index) || label.GetElement(i) == row.Source) return false;
+        else label.SetElement(i, row.Source);
+        return true;
+    }
+
+    private static void ToRow(DeviceRow row, LabelDefinition label, int? index)
+    {
+        if (!IsWhole(row, label, index)) row.Comment = index is { } i ? label.GetElement(i) : label.Comment;
+    }
+
+    /// <summary>範囲のわかっている配列の、要素ごとの行。</summary>
+    public ObservableCollection<ElementRow> Elements { get; } = [];
+    [ObservableProperty] private bool _hasElements;
+
+    /// <summary>デバイスの表の「Cyl1.Pos[0]」のような行と、構造体の定義の中の配列のメンバ。</summary>
+    private List<(DeviceRow Row, LabelDefinition Member, int Index)> MemberElements()
+    {
+        var result = new List<(DeviceRow, LabelDefinition, int)>();
+        foreach (var row in Rows.Where(r => r.Entry.BitOf is { IsLabel: true }))
+        {
+            var root = row.Entry.BitOf!.Device;
+            if (row.Device.Length <= root.Length || !LabelElements.TrySplit(row.Device[(root.Length + 1)..], out var name, out var index)) continue;
+            var label = _labels.FirstOrDefault(l => l.Name == Label.BaseName(root));
+            var type = Structs.FirstOrDefault(s => label != null && s.Name == LabelTable.TypeName(label.DataType));
+            if (type?.Definition.Members.FirstOrDefault(m => m.Name == name) is { } member) result.Add((row, member, index));
+        }
+        return result;
+    }
+
+    /// <summary>回路か構造体の定義を貼り付けたとき、回路にあった要素のコメントを、まだ空の定義に入れる。</summary>
+    private void FillMemberElements()
+    {
+        foreach (var (row, member, i) in MemberElements())
+            if (member.GetElement(i).Length == 0 && row.Source != member.Comment) member.SetElement(i, row.Source);
+        ShowElements();
+    }
+
+    /// <summary>「要素のコメント」のタブで変えたものを、デバイスの表にも出す。</summary>
+    private void ShowMemberElements()
+    {
+        foreach (var (row, member, i) in MemberElements())
+            if (_shownElements.TryGetValue((member, i), out var before) && before != member.GetElement(i)) row.Comment = member.GetElement(i);
+    }
+    private Dictionary<(LabelDefinition, int), string> _shownElements = [];
+
+    private void ShowElements()
+    {
+        var rows = (from g in (UsesLabels ? _labels.Select(l => (l, "ラベル " + l.Name)) : [])
+                        .Concat(UsesStructs ? Structs.SelectMany(s => s.Definition.Members.Select(m => (m, $"構造体 {s.Name} の {m.Name}"))) : [])
+                    let range = LabelElements.RangeOf(g.Item1.DataType)
+                    where range != null
+                    from i in Enumerable.Range(range.Value.First, range.Value.Count)
+                    select new ElementRow(g.Item1, g.Item2, i)).ToList();
+        if (rows.Select(r => (r.Definition, r.Group, r.Name)).SequenceEqual(_elementKeys)) foreach (var r in Elements) r.Refresh();
+        else
+        {
+            Elements.Clear();
+            foreach (var r in rows) Elements.Add(r);
+            _elementKeys = rows.Select(r => (r.Definition, r.Group, r.Name)).ToList();
+        }
+        HasElements = rows.Count > 0;
+        _shownElements = MemberElements().DistinctBy(e => (e.Member, e.Index)).ToDictionary(e => (e.Member, e.Index), e => e.Member.GetElement(e.Index));
+    }
+    private List<(LabelDefinition, string, string)> _elementKeys = [];
 
     /// <summary>回路で使っているラベルの行をそろえ、空いているコメントを定義から入れる。</summary>
     private void ShowLabels()
@@ -255,9 +332,9 @@ public partial class EditViewModel : ObservableObject
             }
             if (label.DataType.Length == 0) label.DataType = LabelTable.GuessType(lines, e.Variable.Name, e.Variable.Default, Structs.Select(s => s.Definition).ToList());
         }
-        foreach (var (row, label) in LinkedRows())
-            if (row.Source.Length == 0 && label.Comment.Length > 0) row.Comment = label.Comment;
-            else if (row.Source.Length > 0) label.Comment = row.Source;
+        foreach (var (row, label, index) in LinkedRows())
+            if (row.Source.Length > 0) ToLabel(row, label, index);
+            else ToRow(row, label, index);
         // 構造体のメンバのコメントは、構造体の定義から入れる
         foreach (var row in Rows.Where(r => r.Entry.BitOf is { IsLabel: true } && r.Source.Length == 0))
         {
@@ -266,6 +343,8 @@ public partial class EditViewModel : ObservableObject
             if (type != null && row.Device.Length > row.Entry.BitOf!.Device.Length
                 && type.Definition.Members.FirstOrDefault(m => m.Name == row.Device[(row.Entry.BitOf.Device.Length + 1)..]) is { Comment.Length: > 0 } member) row.Comment = member.Comment;
         }
+        foreach (var (row, member, i) in MemberElements())
+            if (row.Source.Length == 0 && member.GetElement(i).Length > 0) row.Comment = member.GetElement(i);
         if (Labels.Select(r => r.Definition).SequenceEqual(_labels)) foreach (var r in Labels) r.Refresh();
         else
         {
@@ -279,6 +358,7 @@ public partial class EditViewModel : ObservableObject
         if (_labels.Any(l => l.DataType.Length == 0)) notes.Add("データ型が空のラベルがあります。");
         if (unknown.Count > 0) notes.Add($"定義のない型: {string.Join("、", unknown)} (構造体なら「構造体」のタブで登録できます)");
         LabelMessage = string.Join(" ", notes);
+        ShowElements();
         ShowUses();
     }
 
@@ -312,19 +392,39 @@ public partial class EditViewModel : ObservableObject
     public void LabelsEdited()
     {
         foreach (var l in _labels.Where(l => l.DataType.Length > 0 || l.Device.Length > 0)) _auto.Remove(l);
-        foreach (var (row, label) in LinkedRows()) row.Comment = label.Comment;
+        foreach (var (row, label, index) in LinkedRows()) ToRow(row, label, index);
+        ShowMemberElements();
         ShowLabels();
         Draw();
     }
 
     /// <summary>GX Works3 のラベルエディタや Excel からコピーした表。1列だけなら null を返し、選んだセルへ貼り付ける。</summary>
-    public string? PasteLabels(string text)
+    /// <param name="elements">一緒にコピーされた、行ごとの要素のコメント</param>
+    public string? PasteLabels(string text, List<Dictionary<int, string>>? elements = null)
     {
         if (!LabelTable.LooksLikeTable(text)) return null;
+        if (LabelElements.ParseText(text) is { } found) return PasteElements(found, _labels, "ラベル");
         var labels = LabelTable.Parse(text);
+        SetElements(labels, elements);
         // 簡易表示の表にはクラスがない。まだないラベルは、GX Works3 で行を足したときと同じ VAR にする
         foreach (var l in labels.Where(l => l.Class.Length == 0 && _labels.All(x => x.Name != l.Name))) l.Class = "VAR";
         return MergeLabels(labels);
+    }
+
+    private static void SetElements(List<LabelDefinition> labels, List<Dictionary<int, string>>? elements)
+    {
+        if (elements?.Count != labels.Count) return; // 行が対応しない
+        foreach (var (label, comments) in labels.Zip(elements)) label.Elements = comments.Count > 0 ? new(comments) : null;
+    }
+
+    /// <summary>「ラベルコメント」ウィンドウでコピーした表。登録してある配列に入れる。</summary>
+    private string PasteElements(List<(string Name, int Index, string Comment)> found, List<LabelDefinition> labels, string kind)
+    {
+        var known = found.Where(f => labels.Any(l => l.Name == f.Name)).ToList();
+        if (known.Count == 0) return $"先に、{found[0].Name}の{kind}を登録してください。";
+        foreach (var f in known) labels.First(l => l.Name == f.Name).SetElement(f.Index, f.Comment);
+        LabelsEdited();
+        return $"{known.Count}個の要素のコメントを登録しました。";
     }
 
     public string MergeLabels(List<LabelDefinition> added)
@@ -332,7 +432,7 @@ public partial class EditViewModel : ObservableObject
         LabelTable.Merge(_labels, added);
         _auto.RemoveWhere(l => !_labels.Contains(l));
         // 貼り付けたコメントを優先する
-        foreach (var (row, label) in LinkedRows()) if (label.Comment.Length > 0) row.Comment = label.Comment;
+        foreach (var (row, label, index) in LinkedRows()) if ((index is { } i ? label.GetElement(i) : label.Comment).Length > 0) ToRow(row, label, index);
         ShowLabels();
         Draw();
         return $"{added.Count}行のラベルを登録しました。";
@@ -383,7 +483,14 @@ public partial class EditViewModel : ObservableObject
         ShowLabels();
     }
 
-    public string? PasteMembers(string text) => LabelTable.LooksLikeTable(text) ? MergeMembers(LabelTable.Parse(text)) : null;
+    public string? PasteMembers(string text, List<Dictionary<int, string>>? elements = null)
+    {
+        if (!LabelTable.LooksLikeTable(text)) return null;
+        if (LabelElements.ParseText(text) is { } found) return PasteElements(found, SelectedStruct?.Definition.Members ?? [], "メンバ");
+        var members = LabelTable.Parse(text);
+        SetElements(members, elements);
+        return MergeMembers(members);
+    }
 
     public string MergeMembers(List<LabelDefinition> added)
     {
@@ -391,6 +498,7 @@ public partial class EditViewModel : ObservableObject
         LabelTable.Merge(SelectedStruct!.Definition.Members, added);
         ShowMembers();
         LabelsEdited();
+        FillMemberElements();
         return $"{SelectedStruct.Name} に {added.Count}行のメンバを登録しました。";
     }
 
@@ -409,7 +517,7 @@ public partial class EditViewModel : ObservableObject
 
     /// <summary>保存しないで閉じるときに、変わったかを調べるための文字。</summary>
     public string DefinitionText => string.Join(',', _order.Select(o => o.Key)) + $"{UsesLabels} {UsesStructs} {UsesFbs}\n" + string.Join('\n', _labels.Concat(Structs.SelectMany(s => s.Definition.Members.Prepend(new() { Name = s.Name })))
-        .SelectMany(l => new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment }));
+        .SelectMany(l => new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment, string.Join('\t', l.Elements ?? []) }));
 
     private void Draw()
     {
@@ -515,6 +623,7 @@ public partial class EditViewModel : ObservableObject
         Refresh(); // 本文が前と同じでも、図は変わっていることがある
         ConvertDevices();
         CheckUses();
+        FillMemberElements();
         if (ladder.FixedParts.Count > 0) Message = "FBなど、このアプリがまだ書き換えられない部品が入っています。その部分は、コピーしたときのまま貼り付けられます。";
     }
 

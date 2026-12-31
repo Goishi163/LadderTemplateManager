@@ -126,9 +126,29 @@ public partial class MainWindow : Window
     {
         if ((sender as Control)?.DataContext is not DefinitionCopy d) return;
         await Clipboard!.SetTextAsync(CommentTable.ToExcel(LabelTable.ToRows(d.Labels, d.Global)));
-        Vm.Status = $"{d.Title}を{d.Labels.Count}行コピーしました。GX Works3の{(d.Global ? "グローバルラベル" : d.Title.StartsWith("構造体") ? "構造体" : "ローカルラベル")}の画面を詳細表示にして、"
-            + "空の行のラベル名を選んでCtrl+Vを押してください。";
+        Vm.Status = $"{d.Title}を{d.Labels.Count}行コピーしました。GX Works3の{(d.Global ? "グローバルラベル" : d.IsStruct ? "構造体" : "ローカルラベル")}の画面を詳細表示にして、"
+            + "空の行のラベル名を選んでCtrl+Vを押してください。" + (d.Labels.Any(l => LabelElements.Comments(l).Count > 0) ? "配列の要素のコメントは、その後に「要素のコメントをコピー」で渡します。" : "");
     });
+
+    /// <summary>GX Works3 の「ラベルコメント」ウィンドウは、選んだ行から下へ順に貼り付けるので、配列ごとにコピーする。</summary>
+    private void CopyElements_Click(object? sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var copy in Vm.ElementCopies((sender as Control)?.Tag != null))
+        {
+            var item = new MenuItem { Header = $"{copy.Title}  ({copy.Comments.Count(c => c.Length > 0)}個)" };
+            item.Click += async (_, _) => await Guard(() =>
+            {
+                GxClipboard.Write(this, [new() { Name = LabelElements.CommentFormat, Data = LabelElements.ToClip(copy.Comments) },
+                    GxClipboard.Text(CommentTable.ToExcel(copy.Comments.Select(c => new[] { c })))]);
+                Vm.Status = $"{copy.Title}の要素のコメントをコピーしました。GX Works3の{copy.Place}でラベルを選び、[表示]→[ドッキングウィンドウ]→[ラベルコメント]で、"
+                    + $"{copy.First}のコメントの欄を選んでCtrl+Vを押してください。";
+                return Task.CompletedTask;
+            });
+            menu.Items.Add(item);
+        }
+        menu.ShowAt((Control)sender!);
+    }
 
     private void Sheet_Edited() => Vm.Regroup();
 

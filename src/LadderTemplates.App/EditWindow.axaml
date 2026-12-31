@@ -58,6 +58,14 @@
                              Columns="ラベル名,Name,200,|データ型,DataType,200,|クラス,Class,100,|初期値,Initial,90,|定数,Constant,90,|コメント,Comment,*," />
             </Grid>
           </TabItem>
+          <TabItem Header="要素のコメント" FontSize="14" IsVisible="{Binding HasElements}">
+            <Grid RowDefinitions="*,Auto" Margin="10,4,10,8">
+              <app:SheetGrid Title="配列の要素のコメント" PasteLabel="表を貼り付け" Rows="{Binding Elements}" Series="{Binding Series}" Edited="Labels_Edited"
+                             Columns="要素,Name,260,r|コメント,Comment,*," />
+              <TextBlock Grid.Row="1" Classes="label" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="GX Works3の「ラベルコメント」ウィンドウで行をコピーし、「表を貼り付け」を押します。詳細表示のラベルの表を「ラベル」のタブに貼り付けたときも、自動で入ります。" />
+            </Grid>
+          </TabItem>
           <TabItem Header="FB" FontSize="14" IsVisible="{Binding UsesFbs}">
             <Grid RowDefinitions="Auto,*" Margin="10,4,10,8">
               <TextBlock Classes="label" TextWrapping="Wrap" Margin="0,0,0,6"

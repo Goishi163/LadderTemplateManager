@@ -13,11 +13,26 @@ public sealed class LabelDefinition
     public string Initial { get; set; } = "";
     public string Constant { get; set; } = "";
     public string Comment { get; set; } = "";
+    /// <summary>配列の要素ごとのコメント。1つもなければ null。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<int, string>? Elements { get; set; }
     /// <summary>簡易表示の表から読んだもの。クラス、割付け、初期値、定数がわからない。</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsSimple { get; set; }
 
     public bool IsGlobal => Class.StartsWith("VAR_GLOBAL", StringComparison.OrdinalIgnoreCase);
-    public LabelDefinition Copy() => (LabelDefinition)MemberwiseClone();
+    public LabelDefinition Copy()
+    {
+        var copy = (LabelDefinition)MemberwiseClone();
+        if (Elements != null) copy.Elements = new(Elements);
+        return copy;
+    }
+
+    public string GetElement(int index) => Elements?.GetValueOrDefault(index) ?? "";
+    public void SetElement(int index, string comment)
+    {
+        if (comment.Length > 0) (Elements ??= [])[index] = comment;
+        else if (Elements?.Remove(index) == true && Elements.Count == 0) Elements = null;
+    }
 }
 
 public sealed class StructDefinition
@@ -149,6 +164,7 @@ public static class LabelTable
                 if (l.Class.Length == 0) l.Class = labels[i].Class;
                 (l.Device, l.Initial, l.Constant) = (labels[i].Device, labels[i].Initial, labels[i].Constant);
             }
+            if (i >= 0) l.Elements ??= labels[i].Elements; // 文字だけの表には、要素のコメントが入らない
             if (i >= 0) labels[i] = l; else labels.Add(l);
         }
     }

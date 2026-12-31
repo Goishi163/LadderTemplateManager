@@ -58,7 +58,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _labelHeader = "";
     [ObservableProperty] private bool _showsLabels;
     [ObservableProperty] private string _labelNote = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDefinitions))] private List<DefinitionCopy> _definitionCopies = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDefinitions), nameof(LabelCopies), nameof(StructCopies))] private List<DefinitionCopy> _definitionCopies = [];
+    public IEnumerable<DefinitionCopy> LabelCopies => DefinitionCopies.Where(d => !d.IsStruct);
+    public IEnumerable<DefinitionCopy> StructCopies => DefinitionCopies.Where(d => d.IsStruct);
+    /// <summary>構造体のメンバの一覧。構造体ごとに見出しを付けて出す。</summary>
+    [ObservableProperty] private List<StructRow> _structRows = [];
+    [ObservableProperty] private bool _hasStructs;
+    [ObservableProperty] private string _structNote = "";
     /// <summary>「ラベル」の表に出す行。実デバイスで出力するときは、FB のインスタンスだけにする。</summary>
     [ObservableProperty] private IEnumerable<LabelRow> _shownLabels = [];
 
@@ -410,16 +416,38 @@ public partial class MainViewModel : ObservableObject
         .Concat(Rows.Where(r => r.HasComment && !Label.IsLabel(r.Device)).Select(r => (r.Device, r.Comment)))
         .Where(p => p.Comment.Length > 0 && TemplateEngine.IsCommentable(p.Device) && !Label.IsLabel(p.Device)), Settings.Series);
 
+    /// <summary>配列の要素のコメント。回路で使う要素は、表のコメントと、変えた番号 (Data[0] を Data[5] にした) に合わせる。</summary>
+    private void SetElements(LabelDefinition source, LabelDefinition result, List<DeviceEntry> used)
+    {
+        foreach (var (i, c) in source.Elements?.ToList() ?? []) result.SetElement(i, Replace(c));
+        var rows = used.Where(r => r.Error.Length == 0 && Label.BaseName(r.Device) == result.Name)
+            .Select(r => (Was: LabelElements.TrySplit(r.Variable.Default, out var name, out var a) && name == source.Name ? a : (int?)null,
+                Now: LabelElements.TrySplit(r.Device, out _, out var b) ? b : (int?)null, Rows.FirstOrDefault(x => x.Entry == r)?.Comment))
+            .Where(r => r is { Was: not null, Now: not null }).ToList();
+        foreach (var r in rows.Where(r => r.Was != r.Now)) result.SetElement(r.Was!.Value, "");
+        foreach (var r in rows)
+            // 要素のコメントがなく、ラベル全体のコメントが出ているだけなら、要素のコメントにはしない
+            if (r.Comment != result.Comment || source.GetElement(r.Was!.Value).Length > 0) result.SetElement(r.Now!.Value, r.Comment ?? "");
+    }
+
+    /// <summary>「ラベルコメント」ウィンドウへ渡せる、要素のコメントのある配列。</summary>
+    public List<ElementCopy> ElementCopies(bool structs) =>
+        [.. DefinitionCopies.Where(d => d.IsStruct == structs).SelectMany(d => d.Labels.Select(l => (d, l, Comments: LabelElements.Comments(l)))).Where(x => x.Comments.Count > 0)
+            .Select(x => new ElementCopy(structs ? $"{x.d.Title} の {x.l.Name}" : x.l.Name, structs,
+                $"{x.l.Name}[{LabelElements.RangeOf(x.l.DataType)!.Value.First}]", x.d.Title + "の画面", x.Comments))];
+    [ObservableProperty] private bool _hasLabelElements;
+    [ObservableProperty] private bool _hasStructElements;
+
     private void UpdateLabels()
     {
         var t = Selected!.Template;
         var used = _table!.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && Label.IsLabel(r.Variable.Default)).ToList();
         var fbs = InstructionList.Parse(t.Body).Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).Distinct().ToList();
         bool labels = t.UsesLabels == true, structs = t.UsesStructs == true, fb = t.UsesFbs == true;
-        var header = UseDevices ? "FB" : string.Join("・", TemplateTag.Of(t).Select(g => g.Text));
+        var header = UseDevices ? "FB" : string.Join("・", TemplateTag.Of(t).Select(g => g.Text).Where(g => g != "構造体"));
         if (header != LabelHeader) HasLabels = false; // 出したまま文字だけ変えると、タブの幅が前のままになって見切れる
         LabelHeader = header;
-        HasLabels = UseDevices ? fb : labels || structs || fb;
+        HasLabels = UseDevices ? fb : labels || fb;
         ShowsLabels = labels;
 
         var rows = LabelTable.Resolve(t.Labels, used.Select(r => (r.Variable.Default, r.Error.Length > 0 ? r.Variable.Default : r.Device)).ToList());
@@ -428,12 +456,13 @@ public partial class MainViewModel : ObservableObject
             result.Name = Replace(result.Name);
             var comment = used.FirstOrDefault(r => Label.BaseName(r.Variable.Default) == source.Name && Label.BaseName(r.Device) == result.Name && Label.BaseName(r.Device) == r.Device);
             result.Comment = comment != null && Rows.FirstOrDefault(r => r.Entry == comment)?.Comment is { Length: > 0 } c ? c : Replace(result.Comment);
+            SetElements(source, result, used);
         }
         // 割付けを入力している途中で行を作り直さないよう、並びが同じなら中身だけを直す
         if (Labels.Count == rows.Count && Labels.Zip(rows).All(p => p.First.DataType == p.Second.Result.DataType && p.First.Class == p.Second.Result.Class))
             foreach (var (row, (_, result)) in Labels.Zip(rows))
             {
-                (row.Definition.Name, row.Definition.Comment) = (result.Name, result.Comment);
+                (row.Definition.Name, row.Definition.Comment, row.Definition.Elements) = (result.Name, result.Comment, result.Elements);
                 row.Refresh();
             }
         else
@@ -465,16 +494,31 @@ public partial class MainViewModel : ObservableObject
         LabelNote = string.Join("\n", notes);
 
         List<DefinitionCopy> copies = [];
-        void Add(string title, IEnumerable<LabelDefinition> labels, bool global)
+        void Add(string title, IEnumerable<LabelDefinition> labels, bool global, bool isStruct = false)
         {
-            if (labels.ToList() is { Count: > 0 } list) copies.Add(new(title, list, global));
+            if (labels.ToList() is { Count: > 0 } list) copies.Add(new(title, list, global, isStruct));
         }
         Add("グローバルラベル", (labels ? shown : []).Select(r => r.Definition).Where(d => d.IsGlobal), true);
         Add("ローカルラベル", (labels ? shown : []).Select(r => r.Definition).Where(d => !d.IsGlobal), false);
         foreach (var s in structs && !UseDevices ? t.Structs : [])
-            Add("構造体 " + s.Name, s.Members.Select(m => { m = m.Copy(); m.Comment = Replace(m.Comment); return m; }), false);
+            Add("構造体 " + s.Name, s.Members.Select(m => { m = m.Copy(); m.Comment = Replace(m.Comment); foreach (var (i, c) in m.Elements?.ToList() ?? []) m.SetElement(i, Replace(c)); return m; }), false, true);
         if (!copies.Select(c => c.Title).SequenceEqual(DefinitionCopies.Select(c => c.Title))) DefinitionCopies = copies;
         else foreach (var (old, now) in DefinitionCopies.Zip(copies)) (old.Labels, old.Global) = (now.Labels, now.Global);
+        (HasLabelElements, HasStructElements) = (ElementCopies(false).Count > 0, ElementCopies(true).Count > 0);
+
+        HasStructs = structs && !UseDevices;
+        // 配列のメンバは、コメントのある要素も出す
+        var members = copies.Where(c => c.IsStruct).SelectMany(c => c.Labels.SelectMany(m => LabelElements.Comments(m)
+            .Select((x, i) => new StructRow(c.Title, $"{m.Name}[{LabelElements.RangeOf(m.DataType)!.Value.First + i}]", "", "", "", "", x)).Where(r => r.Comment.Length > 0)
+            .Prepend(new(c.Title, m.Name, m.DataType, m.Class, m.Initial, m.Constant, m.Comment)))).ToList();
+        if (!members.SequenceEqual(StructRows)) StructRows = members;
+        // 回路で使っていないラベルの型は、FBかもしれないので数えない
+        var unknown = rows.Where((_, i) => inCircuit[i]).Select(r => r.Source).Concat(t.Structs.SelectMany(s => s.Members)).Select(l => LabelTable.TypeName(l.DataType))
+            .Where(n => n.Length > 0 && !LabelTable.IsBasicType(n) && !fbs.Contains(n)).Concat(t.Structs.Where(s => s.Members.Count == 0).Select(s => s.Name))
+            .Where(n => t.Structs.All(s => s.Name != n || s.Members.Count == 0)).Distinct().ToList();
+        StructNote = !HasStructs || unknown.Count == 0 && members.Count > 0 ? ""
+            : (unknown.Count > 0 ? $"定義を登録していない構造体: {string.Join("、", unknown)}" : "構造体の定義をまだ登録していません。")
+                + "\nリボンの「編集」を押し、「構造体」のタブに、GX Works3の構造体の画面でコピーした行を貼り付けると、ここに出ます。";
     }
 
     public List<ClipFormat> BuildClip()

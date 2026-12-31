@@ -48,6 +48,19 @@ public static class GxClipboard
         return result;
     }
 
+    /// <summary>名前のわかっている形式を1つ読む。なければ null。</summary>
+    public static byte[]? Read(Window owner, string name)
+    {
+        if (!IsSupported || RegisterClipboardFormatW(name) is var f && !IsClipboardFormatAvailable(f)) return null;
+        Open(owner);
+        try { return ReadMemory(f); }
+        finally { CloseClipboard(); }
+    }
+
+    /// <summary>ふつうの文字として入れる形式。</summary>
+    public static ClipFormat Text(string text) => new() { Name = TextName, Data = Encoding.Unicode.GetBytes(text + '\0') };
+    private const string TextName = "UNICODETEXT";
+
     public static void Write(Window owner, List<ClipFormat> formats)
     {
         RequireWindows();
@@ -62,7 +75,7 @@ public static class GxClipboard
                 Marshal.Copy(f.Data, 0, GlobalLock(handle), f.Data.Length);
                 GlobalUnlock(handle);
                 // 成功するとメモリーは Windows のものになる
-                if (SetClipboardData(RegisterClipboardFormatW(f.Name), handle) != 0) continue;
+                if (SetClipboardData(f.Name == TextName ? UnicodeText : RegisterClipboardFormatW(f.Name), handle) != 0) continue;
                 var error = new Win32Exception();
                 GlobalFree(handle);
                 throw error;

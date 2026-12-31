@@ -18,8 +18,8 @@ public partial class EditWindow : Window
         SideBySide.Fit(LadderScroll, LadderZoom, Ladder);
         _ = new SideBySide(Panes, Left, Splitter, Side, SideHost, TabHost, LadderPane, Tabs, LadderTab, InputTab);
         SetUpStatementBox();
-        LabelSheet.PasteText = text => Vm.PasteLabels(text);
-        MemberSheet.PasteText = text => Vm.PasteMembers(text);
+        LabelSheet.PasteText = text => Vm.PasteLabels(text, CopiedElements());
+        MemberSheet.PasteText = text => Vm.PasteMembers(text, CopiedElements());
         // 入力欄が Ctrl+V を処理する前に受け取る。ラダー以外 (普通の文字) は、いつもどおり入力欄に貼り付ける
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -49,6 +49,9 @@ public partial class EditWindow : Window
 
     private string Snapshot() => string.Join('\0',
         [Vm.Name, Vm.Category, Vm.Description, Vm.Body, Vm.DefinitionText, .. Vm.Rows.SelectMany(r => new[] { r.Label, r.Device, r.Comment })]);
+
+    /// <summary>GX Works3 のラベルの画面でコピーした、行ごとの要素のコメント。</summary>
+    private List<Dictionary<int, string>>? CopiedElements() => GxClipboard.Read(this, LabelElements.RowFormat) is { } data ? LabelElements.ParseRows(data) : null;
 
     private static void ShowHelp() => HelpWindow.Open("テンプレートを登録する");
     private void Help_Click(object? sender, RoutedEventArgs e) => ShowHelp();
