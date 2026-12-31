@@ -65,8 +65,8 @@ public partial class MainWindow : Window
     {
         if ((sender as Control)?.DataContext is not DefinitionCopy d) return;
         await Clipboard!.SetTextAsync(CommentTable.ToExcel(LabelTable.ToRows(d.Labels, d.Global)));
-        Vm.Status = $"{d.Title}を{d.Labels.Count}行コピーしました。GX Works3の{(d.Global ? "グローバルラベル" : d.Title.StartsWith("構造体") ? "構造体" : "ローカルラベル")}の画面で、"
-            + "列を「ラベル名、データ型、クラス、" + (d.Global ? "割付け、" : "") + "初期値、定数、コメント」の順にして、空の行のラベル名を選んでCtrl+Vを押してください。";
+        Vm.Status = $"{d.Title}を{d.Labels.Count}行コピーしました。GX Works3の{(d.Global ? "グローバルラベル" : d.Title.StartsWith("構造体") ? "構造体" : "ローカルラベル")}の画面を詳細表示にして、"
+            + "空の行のラベル名を選んでCtrl+Vを押してください。";
     });
 
     private async void WriteDefinitions_Click(object? sender, RoutedEventArgs e) => await Guard(() =>

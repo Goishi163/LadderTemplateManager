@@ -56,7 +56,14 @@
                            Edited="Labels_Edited" AddRow="AddLabel" DeleteRows="DeleteLabels"
                            Columns="ラベル名,Name,170,|データ型,DataType,180,|クラス,Class,130,|割付け(デバイス/ラベル),Device,175,|初期値,Initial,80,|定数,Constant,70,|コメント,Comment,*," />
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-              <Button Content="ラベルのCSVを取り込む" Padding="8,3" Click="ImportLabels_Click" />
+              <TextBlock Text="GX Works3のラベルの画面で行をコピーし、「表を貼り付け」を押します。" Classes="label" VerticalAlignment="Center" />
+              <Button Content="その他" Padding="8,3">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuItem Header="貼り付けできないとき: CSVを取り込む" Click="ImportLabels_Click" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
               <TextBlock Text="{Binding LabelMessage}" Classes="warn" VerticalAlignment="Center" />
             </StackPanel>
           </Grid>
@@ -69,7 +76,13 @@
               <Button Content="構造体を削除" Padding="8,3" Click="DeleteStruct_Click" IsEnabled="{Binding HasStruct}" />
               <TextBlock Text="構造体名" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding HasStruct}" />
               <TextBox Text="{Binding SelectedStruct.Name, FallbackValue=''}" Width="200" MinHeight="28" Padding="8,3" IsVisible="{Binding HasStruct}" />
-              <Button Content="CSVを取り込む" Padding="8,3" Click="ImportMembers_Click" />
+              <Button Content="その他" Padding="8,3">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuItem Header="貼り付けできないとき: CSVを取り込む" Click="ImportMembers_Click" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
             </StackPanel>
             <app:SheetGrid Name="MemberSheet" Grid.Row="1" Title="メンバ" CanMoveRows="True" Reordered="Members_Reordered" Grouped="False" CanChangeRows="True" PasteLabel="表を貼り付け" Rows="{Binding Members}" Series="{Binding Series}"
                            Edited="Labels_Edited" AddRow="AddMember" DeleteRows="DeleteMembers"

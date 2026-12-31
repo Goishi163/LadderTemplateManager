@@ -310,7 +310,14 @@ public partial class EditViewModel : ObservableObject
     }
 
     /// <summary>GX Works3 のラベルエディタや Excel からコピーした表。1列だけなら null を返し、選んだセルへ貼り付ける。</summary>
-    public string? PasteLabels(string text) => LabelTable.LooksLikeTable(text) ? MergeLabels(LabelTable.Parse(text)) : null;
+    public string? PasteLabels(string text)
+    {
+        if (!LabelTable.LooksLikeTable(text)) return null;
+        var labels = LabelTable.Parse(text);
+        // 簡易表示の表にはクラスがない。まだないラベルは、GX Works3 で行を足したときと同じ VAR にする
+        foreach (var l in labels.Where(l => l.Class.Length == 0 && _labels.All(x => x.Name != l.Name))) l.Class = "VAR";
+        return MergeLabels(labels);
+    }
 
     public string MergeLabels(List<LabelDefinition> added)
     {

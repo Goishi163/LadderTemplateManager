@@ -13,6 +13,8 @@ public sealed class LabelDefinition
     public string Initial { get; set; } = "";
     public string Constant { get; set; } = "";
     public string Comment { get; set; } = "";
+    /// <summary>簡易表示の表から読んだもの。クラス、割付け、初期値、定数がわからない。</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsSimple { get; set; }
 
     public bool IsGlobal => Class.StartsWith("VAR_GLOBAL", StringComparison.OrdinalIgnoreCase);
     public LabelDefinition Copy() => (LabelDefinition)MemberwiseClone();
@@ -115,6 +117,18 @@ public static class LabelTable
         }
         else
         {
+            // 簡易表示の表は「ラベル名、データ型、コメント」。グローバルラベルは、最後に外部機器からのアクセス (0 か 1) が付く
+            var columns = rows.Select(r => r.Count).DefaultIfEmpty(0).Max();
+            if (columns is 3 or 4 && !rows.Any(r => r.Any(IsClass)))
+            {
+                var isGlobal = columns == 4 && rows.All(r => r.Count < 4 || r[3].Trim() is "0" or "1");
+                if (columns == 3 || isGlobal)
+                    return rows.Where(r => CommentTable.Clean(r[0]).Length > 0).Select(r => new LabelDefinition
+                    {
+                        Name = CommentTable.Clean(r[0]), DataType = r.Count > 1 ? CommentTable.Clean(r[1]) : "", Comment = r.Count > 2 ? CommentTable.Clean(r[2]) : "",
+                        Class = isGlobal ? "VAR_GLOBAL" : "", IsSimple = true,
+                    }).ToList();
+            }
             // 行番号も一緒にコピーされていれば、その分だけ右へずれる
             var found = rows.Select(r => r.FindIndex(IsClass)).Where(i => i >= 2).DefaultIfEmpty(2).GroupBy(i => i).MaxBy(g => g.Count())!.Key;
             (name, type, cls) = (found - 2, found - 1, found);
@@ -136,9 +150,12 @@ public static class LabelTable
         return result;
     }
 
-    /// <summary>ラベルエディタの列の並び。割付けの列は、グローバルラベルだけにある。</summary>
+    /// <summary>
+    /// ラベルの画面 (詳細表示) で行をコピーしたときと同じ並び。グローバルラベルには割付けの列があり、
+    /// コメントの後に 備考、システムラベルの関連、システムラベル名、属性、外部機器からのアクセス が続く。
+    /// </summary>
     public static List<string[]> ToRows(IEnumerable<LabelDefinition> labels, bool global) => labels.Select(l => global
-        ? new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment }
+        ? new[] { l.Name, l.DataType, l.Class, l.Device, l.Initial, l.Constant, l.Comment, "", "", "", "", "0" }
         : [l.Name, l.DataType, l.Class, l.Initial, l.Constant, l.Comment]).ToList();
 
     /// <summary>GX Works3 が書き出すものと同じ形の CSV。</summary>
@@ -194,6 +211,12 @@ public static class LabelTable
         foreach (var l in added)
         {
             var i = labels.FindIndex(x => x.Name == l.Name);
+            // 簡易表示の表にない列は、いまの値を残す
+            if (i >= 0 && l.IsSimple)
+            {
+                if (l.Class.Length == 0) l.Class = labels[i].Class;
+                (l.Device, l.Initial, l.Constant) = (labels[i].Device, labels[i].Initial, labels[i].Constant);
+            }
             if (i >= 0) labels[i] = l; else labels.Add(l);
         }
     }

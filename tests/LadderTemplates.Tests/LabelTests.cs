@@ -93,6 +93,19 @@ public class LabelTests
         Assert.Equal(("a", "K1", "説明"), LabelTable.Parse("1\ta\tワード[符号付き]\tVAR_CONSTANT\t\tK1\t説明").Select(l => (l.Name, l.Constant, l.Comment)).Single());
         // 構造体のメンバはクラスが空
         Assert.Equal(["Open", "Close"], LabelTable.Parse("Open\tビット\t\t\t\t開\nClose\tビット\t\t\t\t閉").Select(l => l.Name));
+        // 簡易表示の表。ローカルラベルは3列、グローバルラベルは4列
+        Assert.Equal([("起動SW", "ビット", "", "起動"), ("運転中", "ビット", "", "")],
+            LabelTable.Parse("起動SW\tビット\t起動\r\n運転中\tビット\t\r\n").Select(l => (l.Name, l.DataType, l.Class, l.Comment)));
+        Assert.Equal([("G起動", "ビット", "VAR_GLOBAL", "G起動")], LabelTable.Parse("G起動\tビット\tG起動\t0\r\n").Select(l => (l.Name, l.DataType, l.Class, l.Comment)));
+        // 詳細表示のグローバルラベルは12列
+        Assert.Equal([("G起動", "M100", "G起動")], LabelTable.Parse("G起動\tビット\tVAR_GLOBAL\tM100\t\t\tG起動\t\t\t\t\t0\r\n").Select(l => (l.Name, l.Device, l.Comment)));
+        // 簡易表示の表を上から貼り付けても、割付けなどは消えない
+        List<LabelDefinition> labels = LabelTable.Parse("A\tビット\tVAR_GLOBAL\tM1\t1\t\t旧\r\n");
+        LabelTable.Merge(labels, LabelTable.Parse("A\tビット\t新\t0\r\n"));
+        Assert.Equal([("A", "VAR_GLOBAL", "M1", "1", "新")], labels.Select(l => (l.Name, l.Class, l.Device, l.Initial, l.Comment)));
+        // 出力は、GX Works3 で行をコピーしたときと同じ文字になる
+        const string copied = "G起動\tビット\tVAR_GLOBAL\tM100\t\t\tG起動\t\t\t\t\t0\r\n";
+        Assert.Equal(copied, CommentTable.ToExcel(LabelTable.ToRows(LabelTable.Parse(copied), true)));
         // 見出しがあれば、列の順番は自由
         Assert.Equal(("b", "ビット", "x"), LabelTable.Parse("クラス\tデータ型\tラベル名\tコメント\nVAR\tビット\tb\tx").Select(l => (l.Name, l.DataType, l.Comment)).Single());
         foreach (var global in new[] { true, false })

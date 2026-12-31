@@ -133,12 +133,18 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Button Content="CSVに保存" Padding="8,3" Margin="0,0,8,4" IsVisible="{Binding HasDefinitions}" Click="WriteDefinitions_Click" />
+                <Button Content="その他" Padding="8,3" Margin="0,0,8,4" IsVisible="{Binding HasDefinitions}">
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                      <MenuItem Header="貼り付けできないとき: CSVに保存" Click="WriteDefinitions_Click" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
               </WrapPanel>
               <TextBlock Grid.Row="1" Text="{Binding LabelNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
                          IsVisible="{Binding LabelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <app:SheetGrid Grid.Row="2" IsVisible="{Binding ShowsLabels}" ShowButtons="False" Grouped="False" Rows="{Binding ShownLabels}" Series="{Binding Settings.Series}"
-                             Columns="ラベル名,Name,170,r|データ型,DataType,170,r|クラス,Class,130,r|割付け(デバイス/ラベル),Device,175,|初期値,Initial,80,r|定数,Constant,70,r|コメント,Comment,*,r" />
+                             Columns="ラベル名,Name,130,r|データ型,DataType,160,r|クラス,Class,115,r|割付け,Device,100,|初期値,Initial,90,r|定数,Constant,75,r|コメント,Comment,*,r" />
             </Grid>
           </TabItem>
         </TabControl>
