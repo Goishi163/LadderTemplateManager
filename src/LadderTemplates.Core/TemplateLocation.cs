@@ -56,6 +56,9 @@ public sealed record TemplateLocation(string Folder, string Message = "", bool I
             File.Copy(file, target);
             count++;
         }
+        // 一覧の順番も引き継ぐ
+        if (File.Exists(Path.Combine(from, TemplateStore.OrderFile)) && !File.Exists(Path.Combine(to, TemplateStore.OrderFile)))
+            File.Copy(Path.Combine(from, TemplateStore.OrderFile), Path.Combine(to, TemplateStore.OrderFile));
         return count;
     }
 

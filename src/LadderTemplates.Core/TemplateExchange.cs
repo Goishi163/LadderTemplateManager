@@ -24,6 +24,8 @@ public static partial class TemplateExchange
         public int Version { get; set; }
         public PlcSeries Series { get; set; }
         public List<LadderTemplate?>? Templates { get; set; }
+        /// <summary>一覧の順番。前の版が書いたファイルにはなく、前の版で読むと無視される。</summary>
+        public TemplateOrder? Order { get; set; }
     }
 
     private static readonly JsonSerializerOptions Json = new()
@@ -33,8 +35,8 @@ public static partial class TemplateExchange
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static byte[] Export(IEnumerable<LadderTemplate> templates, PlcSeries series) => JsonSerializer.SerializeToUtf8Bytes(
-        new Package { Format = FormatName, Version = Version, Series = series, Templates = [.. templates] }, Json);
+    public static byte[] Export(IEnumerable<LadderTemplate> templates, PlcSeries series, TemplateOrder? order = null) => JsonSerializer.SerializeToUtf8Bytes(
+        new Package { Format = FormatName, Version = Version, Series = series, Templates = [.. templates], Order = order }, Json);
 
     /// <summary>ファイルを読む。壊れていれば LadderFormatException にし、一部だけを読み込むことはしない。</summary>
     public static (List<LadderTemplate> Templates, PlcSeries Series) Read(byte[] file)
@@ -59,6 +61,10 @@ public static partial class TemplateExchange
         }
         return ([.. p.Templates.OfType<LadderTemplate>()], p.Series);
     }
+
+    /// <summary>ファイルに入っている一覧の順番。Read で読めたファイルに使う。</summary>
+    public static TemplateOrder ReadOrder(byte[] file) =>
+        JsonSerializer.Deserialize<Package>(file.AsSpan().StartsWith("\uFEFF"u8) ? file.AsSpan(3) : file, Json)?.Order?.Clean() ?? new();
 
     private static bool Broken(LabelDefinition? l) =>
         l is not { Name: not null, DataType: not null, Class: not null, Device: not null, Initial: not null, Constant: not null, Comment: not null };

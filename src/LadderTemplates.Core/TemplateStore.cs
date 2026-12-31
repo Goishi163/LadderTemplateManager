@@ -73,6 +73,17 @@ public sealed class TemplateStore
 
     public void Delete(LadderTemplate t) => File.Delete(Path.Combine(TemplateFolder, t.Id + ".json"));
 
+    /// <summary>一覧の順番を書くファイル。テンプレート (*.json) として読まれないよう、拡張子を変えてある。</summary>
+    public const string OrderFile = "並び順.txt";
+
+    public TemplateOrder LoadOrder()
+    {
+        try { return JsonSerializer.Deserialize<TemplateOrder>(File.ReadAllText(Path.Combine(TemplateFolder, OrderFile)), Json)?.Clean() ?? new(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
+    }
+
+    public void SaveOrder(TemplateOrder order) => WriteAtomic(Path.Combine(TemplateFolder, OrderFile), JsonSerializer.Serialize(order, Json));
+
     public AppSettings LoadSettings() => LoadSettings(Root);
 
     /// <summary>保存場所を決める前に、設定だけを読む。</summary>

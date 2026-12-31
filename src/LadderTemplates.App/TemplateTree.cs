@@ -21,8 +21,8 @@ public partial class CategoryNode(string name, string path, bool expanded) : Obs
     public int Count => Children.Sum(c => c is CategoryNode n ? n.Count : 1);
     [ObservableProperty] private bool _isExpanded = expanded;
 
-    /// <summary>分類を先に、テンプレートを後に並べる。分類のないものは最後に置く。</summary>
-    public static List<ITreeNode> Build(IEnumerable<TemplateItem> items, Func<string, bool> expanded)
+    /// <summary>分類を先に、テンプレートを後に並べる。分類のないものは最後に置く。並べ替えていない所は、名前順にする。</summary>
+    public static ObservableCollection<ITreeNode> Build(IEnumerable<TemplateItem> items, Func<string, bool> expanded, TemplateOrder order)
     {
         var root = new CategoryNode("", "", true);
         foreach (var item in items.OrderBy(i => i.Template.Name, StringComparer.CurrentCulture)
@@ -41,17 +41,18 @@ public partial class CategoryNode(string name, string path, bool expanded) : Obs
             }
             node.Children.Add(item);
         }
-        Sort(root);
-        return [.. root.Children];
+        Sort(root, order);
+        return root.Children;
     }
 
-    private static void Sort(CategoryNode node)
+    private static void Sort(CategoryNode node, TemplateOrder order)
     {
-        var sorted = node.Children.OfType<CategoryNode>().OrderBy(c => c.Name, StringComparer.CurrentCulture).Cast<ITreeNode>()
-            .Concat(node.Children.OfType<TemplateItem>()).ToList();
+        var group = order.Find(node.Path);
+        var sorted = TemplateOrder.Sort(node.Children.OfType<CategoryNode>().OrderBy(c => c.Name, StringComparer.CurrentCulture), c => c.Name, group?.Categories).Cast<ITreeNode>()
+            .Concat(TemplateOrder.Sort(node.Children.OfType<TemplateItem>(), i => i.Template.Id, group?.Templates)).ToList();
         node.Children.Clear();
         foreach (var c in sorted) node.Children.Add(c);
-        foreach (var c in sorted.OfType<CategoryNode>()) Sort(c);
+        foreach (var c in sorted.OfType<CategoryNode>()) Sort(c, order);
     }
 
     /// <summary>中の分類も含めた、上から順のテンプレート。</summary>

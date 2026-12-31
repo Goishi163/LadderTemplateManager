@@ -25,6 +25,17 @@ public partial class MainWindow : Window
             TableButton.IsVisible = LadderButton.IsVisible = side.IsWide; // 並べないときはタブで切り替えるので、隠す必要がない
         }
         side.WideChanged += Arrange;
+        _ = new TreeDrag(Tree, DropLine, n => Vm.Siblings(n), (node, index) => Move(() =>
+        {
+            if (index is { } i) Vm.MoveTo(node, i);
+            else Vm.Status = "並べ替えは、同じ分類の中だけでできます。別の分類へ移すときは、「編集」で「分類」を書き換えてください。";
+        }));
+        Tree.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != Avalonia.Input.KeyModifiers.Alt || e.Key is not (Avalonia.Input.Key.Up or Avalonia.Input.Key.Down)) return;
+            e.Handled = true;
+            Move(() => Vm.MoveSelected(e.Key == Avalonia.Input.Key.Up ? -1 : 1));
+        }, RoutingStrategies.Tunnel);
         KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.F1) HelpWindow.Open(); };
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
@@ -82,6 +93,23 @@ public partial class MainWindow : Window
         menu.ShowAt((Control)sender!);
     }
 
+    /// <summary>一覧を並べ替え、動かしたものが見えるようにする。</summary>
+    private async void Move(Action action) => await Guard(() =>
+    {
+        var focused = Tree.IsKeyboardFocusWithin;
+        action();
+        if (Vm.SelectedNode is { } n) Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Tree.TreeContainerFromItem(n) is not { } c) return;
+            c.BringIntoView(new(0, 0, 1, 32));
+            if (focused) c.Focus(); // 続けて Alt+↑↓ を押せるように、行に戻す
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+        return Task.CompletedTask;
+    });
+
+    private void MoveUp_Click(object? sender, RoutedEventArgs e) => Move(() => Vm.MoveSelected(-1));
+    private void MoveDown_Click(object? sender, RoutedEventArgs e) => Move(() => Vm.MoveSelected(1));
+    private void ResetOrder_Click(object? sender, RoutedEventArgs e) => Move(Vm.ResetOrder);
     private void Help_Click(object? sender, RoutedEventArgs e) => HelpWindow.Open();
     private void ToggleList_Click(object? sender, RoutedEventArgs e) => Vm.HidesList = !Vm.HidesList;
     private void ToggleTable_Click(object? sender, RoutedEventArgs e) => Vm.HidesTable = !Vm.HidesTable;
@@ -146,7 +174,7 @@ public partial class MainWindow : Window
         });
         if (file == null) return;
         var chosen = rows.Where(r => r.Choice == TransferRow.Write).Select(r => r.Template).ToList();
-        var data = TemplateExchange.Export(chosen, Vm.Settings.Series);
+        var data = TemplateExchange.Export(chosen, Vm.Settings.Series, Vm.Order.For(chosen));
         await using (var s = await file.OpenWriteAsync())
         {
             s.SetLength(0); // 前のファイルの方が長いと、後ろに古い内容が残るため
@@ -169,7 +197,7 @@ public partial class MainWindow : Window
             guide += $"\n注意: このファイルは{(series == PlcSeries.IqF ? "iQ-F (X/Yは8進数)" : "iQ-R (X/Yは16進数)")}の設定で作られています。今の設定と違うので、X/Yの番号を確認してください。";
         if (!await new TransferWindow("テンプレートのインポート", guide, "読み込む", rows,
             "内容が違うものをまとめて変える:", rows.Where((_, i) => items[i].State == ImportState.Conflict).ToList()).ShowDialog<bool>(this)) return;
-        Vm.Import(rows);
+        Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()));
     });
 
     private async void Settings_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>

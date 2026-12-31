@@ -56,6 +56,7 @@
     <Grid RowDefinitions="Auto,*,Auto" Width="308" Margin="0,0,12,0" IsVisible="{Binding ShowsList}">
       <TextBox Text="{Binding Search}" Watermark="テンプレートを検索" />
       <Border Grid.Row="1" Classes="panel" Margin="0,8" ClipToBounds="True">
+        <Panel>
         <TreeView Name="Tree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <TreeView.Styles>
@@ -88,8 +89,17 @@
             </DataTemplate>
           </TreeView.DataTemplates>
         </TreeView>
+        <Border Name="DropLine" Height="2" Background="#0078D7" VerticalAlignment="Top" IsHitTestVisible="False" IsVisible="False" />
+        </Panel>
       </Border>
-      <TextBlock Grid.Row="2" Text="{Binding SeriesText}" Classes="label" />
+      <StackPanel Grid.Row="2" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Content="↑ 上へ" Padding="8,3" Click="MoveUp_Click" IsEnabled="{Binding CanMoveUp}" ToolTip.Tip="Alt+↑" />
+          <Button Content="↓ 下へ" Padding="8,3" Click="MoveDown_Click" IsEnabled="{Binding CanMoveDown}" ToolTip.Tip="Alt+↓" />
+          <Button Content="名前順に戻す" Padding="8,3" Click="ResetOrder_Click" IsEnabled="{Binding CanResetOrder}" ToolTip.Tip="選んでいるものと同じ並びを、名前順に戻します" />
+        </StackPanel>
+        <TextBlock Text="{Binding SeriesText}" Classes="label" />
+      </StackPanel>
     </Grid>
 
     <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding IsEmpty}">

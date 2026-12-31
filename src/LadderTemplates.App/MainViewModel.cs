@@ -45,8 +45,9 @@ public partial class MainViewModel : ObservableObject
     private DeviceTable? _table;
 
     /// <summary>左の一覧。検索しているときは、当てはまるテンプレートだけを、すべて開いて出す。</summary>
-    [ObservableProperty] private List<ITreeNode> _nodes = [];
-    [ObservableProperty] private ITreeNode? _selectedNode;
+    [ObservableProperty] private ObservableCollection<ITreeNode> _nodes = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanMoveUp), nameof(CanMoveDown), nameof(CanResetOrder))] private ITreeNode? _selectedNode;
+    private TemplateOrder _order = new();
     private List<TemplateItem> _items = [];
     public ObservableCollection<DeviceRow> Rows { get; } = [];
     /// <summary>n、m、k などの変数と値だけの表。Rows と同じ番号を見ている。</summary>
@@ -87,7 +88,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _problem = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTemplates))] private bool _isEmpty;
     public bool HasTemplates => !IsEmpty;
-    public IReadOnlyList<LadderTemplate> Templates => _all;
+    /// <summary>すべてのテンプレート。左の一覧と同じ順。</summary>
+    public IReadOnlyList<LadderTemplate> Templates => CategoryNode.Templates(CategoryNode.Build(_all.Select(t => new TemplateItem(t)), _ => true, _order)).Select(i => i.Template).ToList();
+    public TemplateOrder Order => _order;
     public bool HasSelection => Selected != null;
     /// <summary>GX Works3 からコピーして登録したテンプレート。直接貼り付けられる。</summary>
     public bool IsClip => Selected?.IsClip == true;
@@ -142,6 +145,7 @@ public partial class MainViewModel : ObservableObject
     public void Reload(string? selectId)
     {
         _all = Store.LoadAll(out var failed);
+        _order = Store.LoadOrder();
         foreach (var t in _all) Normalize(t, Settings.Series);
         IsEmpty = _all.Count == 0;
         Status = failed.Count > 0 ? "読み込めないテンプレートがあります: " + string.Join(", ", failed) : "";
@@ -168,15 +172,18 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>選んだとおりに保存する。上書きは、選んだ行だけで行う。</summary>
-    public void Import(IEnumerable<TransferRow> rows)
+    /// <param name="order">ファイルに入っていた一覧の順番</param>
+    public void Import(IEnumerable<TransferRow> rows, TemplateOrder order)
     {
+        var ids = new Dictionary<string, string>(); // ファイルの Id → 保存した Id
         var used = _all.ToList();
         int added = 0, replaced = 0;
         string? select = null;
         foreach (var r in rows)
         {
             var t = r.Template;
-            if (r.Choice == TransferRow.Skip) continue;
+            var id = t.Id;
+            if (r.Choice == TransferRow.Skip) { if (r.Current != null) ids[id] = r.Current.Id; continue; }
             if (r.Choice == TransferRow.Overwrite) { t.Id = r.Current!.Id; replaced++; }
             else
             {
@@ -188,10 +195,16 @@ public partial class MainViewModel : ObservableObject
                 added++;
             }
             Store.Save(t);
+            ids[id] = t.Id;
             select ??= t.Id;
         }
         Search = "";
         Reload(select);
+        if (_order.Merge(order, ids, _all))
+        {
+            Store.SaveOrder(_order);
+            Reload(select);
+        }
         Status = $"インポートしました。追加 {added}件、上書き {replaced}件";
     }
 
@@ -207,15 +220,65 @@ public partial class MainViewModel : ObservableObject
         }
         SaveCollapsed();
         var searching = words.Length > 0;
-        Nodes = CategoryNode.Build(_items, path => searching || !Settings.Collapsed.Contains(path));
+        Nodes = CategoryNode.Build(_items, path => searching || !Settings.Collapsed.Contains(path), _order);
         if (!searching)
             foreach (var n in CategoryNode.All(Nodes))
                 n.PropertyChanged += (_, _) => SaveCollapsed();
         _searching = searching;
+        RefreshMove();
         Selected = _items.FirstOrDefault(i => i.Template == keep?.Template);
     }
 
     private bool _searching;
+
+    /// <summary>並べ替えられる相手。同じ分類の中の、分類どうしかテンプレートどうし。検索中は一部しか出ていないので、並べ替えない。</summary>
+    public IReadOnlyList<ITreeNode> Siblings(ITreeNode? node) =>
+        node == null || _searching ? [] : ListOf(node).List.Where(n => n is CategoryNode == node is CategoryNode).ToList();
+
+    private (string Path, ObservableCollection<ITreeNode> List) ListOf(ITreeNode node) =>
+        CategoryNode.All(Nodes).FirstOrDefault(c => c.Children.Contains(node)) is { } parent ? (parent.Path, parent.Children) : ("", Nodes);
+
+    private int IndexOfSelected => SelectedNode is { } n ? Siblings(n).ToList().IndexOf(n) : -1;
+    public bool CanMoveUp => IndexOfSelected > 0;
+    public bool CanMoveDown => IndexOfSelected is >= 0 and var i && i < Siblings(SelectedNode).Count - 1;
+    /// <summary>選んでいるものの並びを、手で変えてあるか。</summary>
+    public bool CanResetOrder => !_searching && SelectedNode is { } n && _order.Find(ListOf(n).Path) is { } g && (n is CategoryNode ? g.Categories : g.Templates).Count > 0;
+    private void RefreshMove() { foreach (var name in new[] { nameof(CanMoveUp), nameof(CanMoveDown), nameof(CanResetOrder) }) OnPropertyChanged(name); }
+
+    public void MoveSelected(int step)
+    {
+        if (step < 0 ? CanMoveUp : CanMoveDown) MoveTo(SelectedNode!, IndexOfSelected + step);
+    }
+
+    /// <summary>並べ替えて、すぐに保存する。</summary>
+    /// <param name="index">Siblings の中での、動かした後の番号</param>
+    public void MoveTo(ITreeNode node, int index)
+    {
+        var siblings = Siblings(node).ToList();
+        if (index < 0 || index >= siblings.Count || siblings.IndexOf(node) == index) return;
+        var (path, list) = ListOf(node);
+        var to = list.IndexOf(siblings[index]);
+        siblings.Remove(node);
+        siblings.Insert(index, node);
+        _order.Set(path, node is CategoryNode, siblings.Select(n => n is CategoryNode c ? c.Name : ((TemplateItem)n).Template.Id).ToList());
+        Store.SaveOrder(_order);
+        list.Move(list.IndexOf(node), to);
+        SelectedNode = node; // 動かすと、一覧の選択が外れることがある
+        RefreshMove();
+        Status = "";
+    }
+
+    /// <summary>選んでいるものと同じ並びを、名前順に戻す。</summary>
+    public void ResetOrder()
+    {
+        if (!CanResetOrder) return;
+        var (node, key) = (SelectedNode!, SelectedNode is CategoryNode c ? c.Path : null);
+        _order.Set(ListOf(node).Path, node is CategoryNode, []);
+        Store.SaveOrder(_order);
+        Filter();
+        if (key != null) SelectedNode = CategoryNode.All(Nodes).FirstOrDefault(n => n.Path == key);
+        Status = "名前順に戻しました。";
+    }
 
     /// <summary>閉じてある分類を覚える。検索中の開閉は覚えない。</summary>
     private void SaveCollapsed()
