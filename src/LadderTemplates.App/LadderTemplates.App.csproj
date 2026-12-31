@@ -9,7 +9,11 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <ApplicationIcon>App.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="App.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.24" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />

@@ -7,6 +7,7 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+    <Style Selector=":is(Window)"><Setter Property="Icon" Value="avares://LadderTemplateManager/App.ico" /></Style>
     <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="20" /><Setter Property="FontWeight" Value="Bold" /></Style>
     <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="#555" /><Setter Property="FontSize" Value="12" /></Style>
     <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="#B3261E" /><Setter Property="FontSize" Value="12" /></Style>
