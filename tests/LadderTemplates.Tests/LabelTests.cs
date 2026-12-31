@@ -13,6 +13,19 @@ public class LabelTests
         return new() { Body = Lf(text), Variables = vars };
     }
 
+    [Fact]
+    public void Labels_in_the_diagram_are_found()
+    {
+        var lines = InstructionList.Parse("LD Cyl1.Open\nAND X0\nLD= Pos D100\nANB\nOUT ランプ\nLD M0\nMOV K10 Cyl1.Pos\nLD {n}.Open\nAND {m}\n$MOV \"a Cyl1 b\" D0\nFEND");
+        var d = LadderDiagram.Create(lines, lines, _ => "");
+        d.LabelVariables.Add("n");
+        var found = d.Shapes.Where(s => s.Kind != ShapeKind.Statement).SelectMany(s => d.FindLabels(s).Select(l => s.Text.Substring(l.Start, l.Length)));
+        Assert.Equal(["Cyl1.Open", "Pos", "ランプ", "Cyl1.Pos", "{n}.Open"], found.Order(StringComparer.Ordinal).OrderBy(t => Array.IndexOf(["Cyl1.Open", "Pos", "ランプ", "Cyl1.Pos", "{n}.Open"], t)));
+        // FB の入出力につないだ値は、箱の中に命令がない
+        Assert.Single(d.FindLabels(new(ShapeKind.Box, 0, 0, 1, 1, "Speed", IsValue: true)));
+        Assert.Empty(d.FindLabels(new(ShapeKind.Box, 0, 0, 1, 1, "FEND")));
+    }
+
     [Theory]
     [InlineData("起動SW", "起動SW", "")]
     [InlineData("Cyl1.Open", "Cyl1", ".Open")]

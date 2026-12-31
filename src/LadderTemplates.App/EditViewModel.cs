@@ -416,7 +416,9 @@ public partial class EditViewModel : ObservableObject
         var lines = InstructionList.Parse(Body);
         if (IsEditingStatement) lines = Circuit.SetStatements(SplitCircuits(), _editing, _editText.Split('\n'), keepBlank: true);
         string Describe(LadderLine line) => DeviceRow.Describe(line, Rows);
-        Diagram = _ladder?.CreateDiagram(lines, lines, Describe) ?? LadderDiagram.Create(lines, lines, Describe);
+        var diagram = _ladder?.CreateDiagram(lines, lines, Describe) ?? LadderDiagram.Create(lines, lines, Describe);
+        diagram.LabelVariables.UnionWith(_table.Rows.Where(r => r.IsMaster && r.Prefix.Length == 0 && r.IsLabel).Select(r => r.Variable.Name));
+        Diagram = diagram;
     }
 
     /// <summary>

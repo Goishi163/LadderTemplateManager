@@ -23,6 +23,9 @@ public class LadderView : Control
     private static readonly IBrush MissingBrush = new SolidColorBrush(Color.Parse("#C62828"));
     private static readonly IBrush StatementBrush = new SolidColorBrush(Color.Parse("#00695C"));
 
+    /// <summary>ラベル、構造体のメンバ、FB のインスタンス名。</summary>
+    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#D1148C"));
+
     static LadderView()
     {
         AffectsMeasure<LadderView>(DiagramProperty);
@@ -71,7 +74,7 @@ public class LadderView : Control
             case ShapeKind.FbBox:
                 g.DrawRectangle(null, Pen, new Rect(x, y, x2 - x, y2 - y));
                 Text(g, s.Text, cx, y + 3, x2 - x - 8, Brushes.Black, center: true);
-                Text(g, s.SubText, cx, y + 20, x2 - x - 8, TextBrush(s.SubText), center: true);
+                Text(g, s.SubText, cx, y + 20, x2 - x - 8, HighlightVariables && s.SubText.Contains('{') ? MissingBrush : Diagram!.IsLabel(s.SubText) ? LabelBrush : Brushes.Black, center: true);
                 break;
             case ShapeKind.FbInput:
                 L(x - 10, (y + y2) / 2, x, (y + y2) / 2);
@@ -93,7 +96,7 @@ public class LadderView : Control
                 L(x, mid, x + m, mid);
                 L(x2 - m, mid, x2, mid);
                 g.DrawRectangle(null, Pen, new Rect(x + m, mid - 11, x2 - x - m * 2, 22));
-                Text(g, s.Text, cx, mid - 8, x2 - x - m * 2 - 6, TextBrush(s.Text), center: true);
+                Text(g, s.Text, cx, mid - 8, x2 - x - m * 2 - 6, TextBrush(s.Text), center: true, labels: LabelsIn(s));
                 Text(g, s.SubText, cx, mid + 13, x2 - x, SubBrush, center: true, size: 10.5);
                 break;
             default:
@@ -116,9 +119,12 @@ public class LadderView : Control
 
     private void Label(DrawingContext g, Shape s, double cx, double y, double width)
     {
-        Text(g, s.Text, cx, y + 2, width - 4, TextBrush(s.Text), center: true);
+        Text(g, s.Text, cx, y + 2, width - 4, TextBrush(s.Text), center: true, labels: LabelsIn(s));
         Text(g, s.SubText, cx, y + Ch / 2 + 13, width - 4, SubBrush, center: true, size: 10.5);
     }
+
+    /// <summary>ラベルの色にする場所。値の入っていない変数があるときは、全体を赤にするので色を付けない。</summary>
+    private IEnumerable<(int Start, int Length)> LabelsIn(Shape s) => HighlightVariables && s.Text.Contains('{') ? [] : Diagram!.FindLabels(s);
 
     private IBrush TextBrush(string text) => HighlightVariables && text.Contains('{') ? MissingBrush : Brushes.Black;
 
@@ -134,12 +140,14 @@ public class LadderView : Control
         g.DrawGeometry(null, Pen, geometry);
     }
 
-    private static void Text(DrawingContext g, string text, double x, double y, double maxWidth, IBrush brush, bool center, double size = 13)
+    private static void Text(DrawingContext g, string text, double x, double y, double maxWidth, IBrush brush, bool center, double size = 13,
+        IEnumerable<(int Start, int Length)>? labels = null)
     {
         if (text.Length == 0) return;
         var family = Application.Current?.FindResource("ContentControlThemeFontFamily") as FontFamily ?? FontFamily.Default;
         var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(family), size, brush)
         { MaxTextWidth = Math.Max(1, maxWidth), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+        foreach (var (start, length) in labels ?? []) t.SetForegroundBrush(LabelBrush, start, length);
         g.DrawText(t, new(center ? x - t.Width / 2 : x, y));
     }
 }

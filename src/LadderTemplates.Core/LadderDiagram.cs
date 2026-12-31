@@ -5,7 +5,8 @@ namespace LadderTemplates.Core;
 public enum ShapeKind { Line, NormallyOpen, NormallyClosed, Rising, Falling, Compare, Inline, Coil, Box, Statement, Error, FbBox, FbInput, FbOutput }
 
 /// <summary>図形1つ。座標はセル単位で、横線は行の中央 (Y+0.5) を通る。</summary>
-public sealed record Shape(ShapeKind Kind, double X, double Y, double X2, double Y2, string Text = "", string SubText = "");
+/// <param name="IsValue">箱の中の文字が、命令ではなく値だけか (FB の入出力につないだ値)。</param>
+public sealed record Shape(ShapeKind Kind, double X, double Y, double X2, double Y2, string Text = "", string SubText = "", bool IsValue = false);
 
 /// <summary>命令リストを回路図の形に並べる。画面表示用のプレビュー。</summary>
 public sealed partial class LadderDiagram
@@ -17,6 +18,23 @@ public sealed partial class LadderDiagram
     /// <summary>回路ごとの上端と下端 (上に付くステートメントを含む)。並びは Circuit.Split と同じ。</summary>
     public List<(double Top, double Bottom)> Circuits { get; } = [];
     public int ErrorCount { get; private set; }
+    /// <summary>ラベルが入っている変数の名前。登録の画面で {n} をラベルの色にするのに使う。</summary>
+    public HashSet<string> LabelVariables { get; init; } = [];
+
+    /// <summary>図形の文字のうち、ラベルが書いてある場所。命令の名前は除く。</summary>
+    public IEnumerable<(int Start, int Length)> FindLabels(Shape s)
+    {
+        var hasCode = s.Kind is ShapeKind.Box or ShapeKind.Compare or ShapeKind.Inline && !s.IsValue;
+        return WordRegex().Matches(s.Text).Skip(hasCode ? 1 : 0).Where(m => IsLabel(m.Value)).Select(m => (m.Index, m.Length));
+    }
+
+    /// <summary>「Cyl1.Open」のようなラベルか。「{n}.Open」は、n にラベルが入っていればラベルとみなす。</summary>
+    public bool IsLabel(string word) =>
+        VariableWordRegex().Match(word) is { Success: true } m ? LabelVariables.Contains(m.Groups[1].Value) : Label.IsLabel(word);
+
+    // "a b" のような文字列定数は、空白があっても1つとみなす
+    [GeneratedRegex(@"""[^""]*""|\S+")] private static partial Regex WordRegex();
+    [GeneratedRegex(@"^\{([^{}+\-]+)")] private static partial Regex VariableWordRegex();
 
     private abstract record Elem { public abstract double W { get; } public abstract int H { get; } }
     private sealed record Contact(ShapeKind Kind, string Text, string Sub, double Size = 1) : Elem
@@ -232,7 +250,7 @@ public sealed partial class LadderDiagram
                 ? (contact.Kind, args)
                 : line.Mnemonic == "OUT" && line.Args.Count == 1 ? (ShapeKind.Coil, args)
                 : (ShapeKind.Box, line.Mnemonic == ClipLadder.PinValue ? args : (line with { Note = "" }).ToString());
-            Shapes.Add(new(kind, x, y, right, y + 1, text, describe(c.Raw!)));
+            Shapes.Add(new(kind, x, y, right, y + 1, text, describe(c.Raw!), line.Mnemonic == ClipLadder.PinValue));
         }
     }
 
