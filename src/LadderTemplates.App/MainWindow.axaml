@@ -54,7 +54,13 @@
     </Border>
   <Grid ColumnDefinitions="Auto,*" Margin="12">
     <Grid RowDefinitions="Auto,*,Auto" Width="308" Margin="0,0,12,0" IsVisible="{Binding ShowsList}">
-      <TextBox Text="{Binding Search}" Watermark="テンプレートを検索" />
+      <StackPanel Spacing="6">
+        <TextBox Text="{Binding Search}" Watermark="テンプレートを検索" />
+        <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding HasCategories}">
+          <Button Content="全て展開" Padding="8,3" Click="ExpandAll_Click" />
+          <Button Content="全て折り畳み" Padding="8,3" Click="CollapseAll_Click" />
+        </StackPanel>
+      </StackPanel>
       <Border Grid.Row="1" Classes="panel" Margin="0,8" ClipToBounds="True">
         <Panel>
         <TreeView Name="Tree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent"

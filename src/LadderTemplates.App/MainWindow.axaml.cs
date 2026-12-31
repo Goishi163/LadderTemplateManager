@@ -107,6 +107,8 @@ public partial class MainWindow : Window
         return Task.CompletedTask;
     });
 
+    private void ExpandAll_Click(object? sender, RoutedEventArgs e) => Vm.ExpandAll(true);
+    private void CollapseAll_Click(object? sender, RoutedEventArgs e) => Vm.ExpandAll(false);
     private void MoveUp_Click(object? sender, RoutedEventArgs e) => Move(() => Vm.MoveSelected(-1));
     private void MoveDown_Click(object? sender, RoutedEventArgs e) => Move(() => Vm.MoveSelected(1));
     private void ResetOrder_Click(object? sender, RoutedEventArgs e) => Move(Vm.ResetOrder);

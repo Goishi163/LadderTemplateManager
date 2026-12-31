@@ -158,7 +158,11 @@ public partial class MainViewModel : ObservableObject
         selectId ??= Selected?.Template.Id;
         Selected = null;
         Filter();
-        Selected = _items.FirstOrDefault(i => i.Template.Id == selectId) ?? CategoryNode.Templates(Nodes).FirstOrDefault();
+        if (_items.FirstOrDefault(i => i.Template.Id == selectId) is { } found) { Selected = found; return; }
+        // 起動したときなど。先頭を選んでおくが、閉じてある分類は開かない
+        _keepsClosed = true;
+        try { Selected = CategoryNode.Templates(Nodes).FirstOrDefault(); }
+        finally { _keepsClosed = false; }
     }
 
     /// <summary>以前の版で保存したものを、いまの書き方に直す。</summary>
@@ -289,12 +293,25 @@ public partial class MainViewModel : ObservableObject
     /// <summary>閉じてある分類を覚える。検索中の開閉は覚えない。</summary>
     private void SaveCollapsed()
     {
-        if (_searching || Nodes.Count == 0) return;
+        if (_searching || _expandingAll || Nodes.Count == 0) return;
         var all = CategoryNode.All(Nodes).ToList();
         var closed = Settings.Collapsed.Where(p => all.All(n => n.Path != p)).Concat(all.Where(n => !n.IsExpanded).Select(n => n.Path)).Distinct().ToList();
         if (closed.SequenceEqual(Settings.Collapsed)) return;
         Settings.Collapsed = closed;
         try { Store.SaveSettings(Settings); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool _expandingAll;
+    public bool HasCategories => Nodes.Any(n => n is CategoryNode);
+    partial void OnNodesChanged(ObservableCollection<ITreeNode> value) => OnPropertyChanged(nameof(HasCategories));
+
+    /// <summary>中の分類も含めて、すべて開くか閉じる。設定に書くのは最後の1回だけにする。</summary>
+    public void ExpandAll(bool expand)
+    {
+        _expandingAll = true;
+        try { foreach (var n in CategoryNode.All(Nodes).ToList()) n.IsExpanded = expand; }
+        finally { _expandingAll = false; }
+        SaveCollapsed();
     }
 
     /// <summary>新しいテンプレートの分類。選んでいる分類か、選んでいるテンプレートの分類にする。</summary>
@@ -308,10 +325,11 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSearchChanged(string value) => Filter();
 
+    private bool _keepsClosed;
     partial void OnSelectedChanged(TemplateItem? value)
     {
         // 閉じた分類の中にあれば、見えるように開く
-        if (value != null)
+        if (value != null && !_keepsClosed)
             foreach (var n in CategoryNode.All(Nodes).Where(n => CategoryNode.Templates(n.Children).Contains(value))) n.IsExpanded = true;
         SelectedNode = value;
         _useDevices = false; // テンプレートを替えたら、ラベルのままに戻す
