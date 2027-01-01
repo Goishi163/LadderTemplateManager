@@ -125,7 +125,7 @@
         <ItemsControl ItemsSource="{Binding Selected.Template.Links, FallbackValue={x:Null}}" HorizontalAlignment="Left">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">
-              <Button Classes="link" Click="Link_Click" ToolTip.Tip="{Binding}"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></Button>
+              <Button Classes="link" Click="Link_Click" ToolTip.Tip="{Binding}"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxWidth="480" /></Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
