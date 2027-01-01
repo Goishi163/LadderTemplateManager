@@ -34,7 +34,7 @@ public sealed partial class LadderDiagram
 
     // "a b" のような文字列定数は、空白があっても1つとみなす
     [GeneratedRegex(@"""[^""]*""|\S+")] private static partial Regex WordRegex();
-    [GeneratedRegex(@"^\{([^{}+\-]+)")] private static partial Regex VariableWordRegex();
+    [GeneratedRegex(@"^(?:K[1-8])?\{([^{}+\-]+)")] private static partial Regex VariableWordRegex();
 
     private abstract record Elem { public abstract double W { get; } public abstract int H { get; } }
     private sealed record Contact(ShapeKind Kind, string Text, string Sub, double Size = 1) : Elem

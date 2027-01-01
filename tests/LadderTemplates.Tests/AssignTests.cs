@@ -121,4 +121,66 @@ public class AssignTests
         Assert.Equal(["X2", "X0", "X1", "M0", "M1"], RowOrder.MoveTo(rows, ["X2"], "X0", G));
         Assert.Null(RowOrder.MoveTo(rows, ["X0"], "M0", G));
     }
+
+    private static AssignStart Start(LabelAssignment a, string kind) => a.Starts.Single(s => s.Kind == kind);
+
+    [Fact]
+    public void One_number_per_kind_fills_all_labels()
+    {
+        var (a, run) = Make("LD Cyl1.FwdLS\nOUT Cyl2.Sol\nLD Start\nOUT Lamp[1]\nMOV Cyl1.Cnt Count\nDMOV Cyl2.Pos D0\nOUT Tm K10",
+            [L("Start", "ビット", "X0"), L("Lamp", "ビット(0..3)"), L("Count", "ワード[符号付き]"), L("Tm", "タイマ"), L("Cyl1", "stCyl"), L("Cyl2", "stCyl")]);
+        Assert.Equal(["ビット", "ワード", "T"], a.Starts.Select(s => s.Kind));
+        Start(a, "ビット").Typed = "m100";
+        Start(a, "ワード").Typed = "D100";
+        Start(a, "T").Typed = "T5";
+        // 使っていない要素とメンバの分も空け、割付けのあるラベルはそのまま
+        Assert.Equal("LD M105|OUT M109|LD X0|OUT M101|MOV D103 D100|DMOV D104 D0|OUT T5 K10", run());
+        Assert.Equal("", a.Problem);
+        Assert.Equal(["M100～M109", "D100～D106", "T5"], a.Starts.Select(s => s.Range));
+        // 1つ直しても、ほかの番号は動かない。空にすると戻る
+        Row(a, "Cyl1.FwdLS").Typed = "X10";
+        Assert.StartsWith("LD X10|OUT M109|LD X0|OUT M101", run());
+        Row(a, "Cyl1.FwdLS").Typed = null;
+        Assert.StartsWith("LD M105|", run());
+        // 消すと、割り付ける前に戻る
+        Start(a, "ビット").Typed = "";
+        run();
+        Assert.Contains("Lamp[1]", a.Problem);
+        Assert.Equal("", Start(a, "ビット").Range);
+    }
+
+    [Fact]
+    public void A_changed_first_member_moves_only_its_own_label()
+    {
+        var (a, run) = Make("LD A.FwdCmd\nAND A.Sol\nOUT B.FwdCmd", [L("A", "stCyl"), L("B", "stCyl")]);
+        Start(a, "ビット").Typed = "D10.E";
+        Assert.Equal("LD D10.E|AND D11.0|OUT D11.1", run());
+        Row(a, "A.FwdCmd").Typed = "M50";
+        Assert.Equal("LD M50|AND M52|OUT D11.1", run());
+    }
+
+    [Fact]
+    public void The_start_must_fit_and_undefined_labels_are_counted_one_by_one()
+    {
+        var (a, run) = Make("LD Foo.Open\nOUT Bar\nMOV Txt D0", [L("Txt", "文字列(32)")]);
+        Start(a, "ビット").Typed = "D0";
+        run();
+        Assert.NotEqual("", Start(a, "ビット").Error);
+        Assert.Contains("Foo.Open", a.Problem);
+        Start(a, "ビット").Typed = "M7";
+        Assert.Equal("LD M7|OUT M8|MOV Txt D0", run());
+        Assert.Contains("Txt", a.Problem); // 長さがわからないので、まとめて決めない
+        Assert.DoesNotContain(a.Starts, s => s.Kind == "ワード");
+    }
+
+    [Fact]
+    public void Overlap_with_the_circuit_is_shown()
+    {
+        var (a, run) = Make("LD A\nOUT B", [L("A", "ビット"), L("B", "ビット")], used: ["M1"]);
+        Start(a, "ビット").Typed = "M0";
+        run();
+        Assert.Contains("M1", Row(a, "B").Status);
+        Assert.True(Row(a, "B").IsWarning);
+        Assert.False(Row(a, "A").IsWarning);
+    }
 }

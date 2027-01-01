@@ -52,9 +52,13 @@ public sealed class ClipLadder
     private readonly List<(string Device, NrbfDocument.Node Node, string Text)> _comments = [];
 
     /// <summary>一緒にコピーされたコメント。構造体のメンバは、構造体のコメントとメンバのコメントに分ける。</summary>
-    public IEnumerable<(string Device, string Comment)> Comments => _comments.SelectMany(c => MemberRoot(c.Device) is { } root && SplitMember(c.Text) is var (parent, member)
+    public IEnumerable<(string Device, string Comment)> Comments => _comments.Select(c => (Device: Plain(c.Device), c.Text)).SelectMany(c => MemberRoot(c.Device) is { } root && SplitMember(c.Text) is var (parent, member)
         ? parent.Length > 0 ? new[] { (root, parent), (c.Device, member) } : [(c.Device, member)]
         : [(c.Device, CommentTable.Clean(c.Text))]).DistinctBy(c => c.Item1);
+
+    /// <summary>「Cyl1.K4Open」を「Cyl1.Open」にする。接点に使っている名前は、桁の指定ではない。</summary>
+    private string Plain(string name) =>
+        _slots.Any(s => s.Original.IsBitUse && s.Original.Args[0] == name) ? name : Label.RemoveDigit(name, out _);
 
     /// <summary>「Cyl1.Open」なら「Cyl1」。メンバの中のメンバは実物で確かめていないので、分けない。</summary>
     private static string? MemberRoot(string label) =>
@@ -325,6 +329,13 @@ public sealed class ClipLadder
                 {
                     devices.TryAdd(from, to);
                     if (Label.TryParse(to, out var newRoot, out _)) devices.TryAdd(root, newRoot);
+                    // Cyl1.K4Open が変われば、Cyl1.Open という見出しのコメントも変える
+                    if (Label.RemoveDigit(from, original, out var digit) is var plain && digit.Length > 0)
+                    {
+                        var target = Device.TrySplit(to, series, out _, out var body, out _, out _) ? body : Label.RemoveDigit(to, original, out _);
+                        devices.TryAdd(plain, target);
+                        if (Label.TryParse(plain, out root, out _) && Label.TryParse(target, out newRoot, out _)) devices.TryAdd(root, newRoot);
+                    }
                 }
         }
 
@@ -363,10 +374,11 @@ public sealed class ClipLadder
         if (comments != null) EditDeviceComments(comments, devices, series, edits, ref nextId);
         foreach (var c in _comments)
         {
-            var device = devices.GetValueOrDefault(Key(c.Device, series), c.Device);
-            string? Find(string name) => comments?.FirstOrDefault(p => Key(p.Key, series) == Key(name, series)).Value;
+            var name = Plain(c.Device);
+            var device = devices.GetValueOrDefault(Key(name, series), name);
+            string? Find(string key) => comments?.FirstOrDefault(p => Key(p.Key, series) == Key(key, series)).Value;
             var value = c.Text;
-            if (MemberRoot(c.Device) is { } root)
+            if (MemberRoot(name) is { } root)
             {
                 var (parent, member) = SplitMember(c.Text);
                 var now = Find(device) ?? member;

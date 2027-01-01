@@ -75,8 +75,17 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _canUseDevices;
     [ObservableProperty] private string _assignNote = "";
     public ObservableCollection<AssignRow> Assigns { get; } = [];
+    /// <summary>種類ごとの先頭の番号。入れると、すべてのラベルに続きの番号が付く。</summary>
+    public ObservableCollection<StartRow> Starts { get; } = [];
     private LabelAssignment? _assignment;
-    partial void OnUseDevicesChanged(bool value) => Update();
+    /// <summary>利用者が出力を切り替えたとき。次のテンプレートと次の起動でも、同じ出力で始める。</summary>
+    partial void OnUseDevicesChanged(bool value)
+    {
+        Settings.KeepsLabels = !value;
+        if (value) HidesTable = false; // 割り付けを入力できるようにする
+        Store.SaveSettings(Settings);
+        Update();
+    }
 
     /// <summary>回路で使っていないラベルが登録されているか。同じプログラムへ番号を変えて何度も貼り付けると名前が重複するので、ふだんは出さない。</summary>
     [ObservableProperty] private bool _hasUnusedLabels;
@@ -332,11 +341,10 @@ public partial class MainViewModel : ObservableObject
         if (value != null && !_keepsClosed)
             foreach (var n in CategoryNode.All(Nodes).Where(n => CategoryNode.Templates(n.Children).Contains(value))) n.IsExpanded = true;
         SelectedNode = value;
-        _useDevices = false; // テンプレートを替えたら、ラベルのままに戻す
-        OnPropertyChanged(nameof(UseDevices));
-        OnPropertyChanged(nameof(UseLabels));
+        _useDevices = false; // 置き換えられるラベルがあるかを調べてから、最後に決める
         _assignment = null;
         Assigns.Clear();
+        Starts.Clear();
         Labels.Clear();
         Rows.Clear();
         Values.Clear();
@@ -356,7 +364,16 @@ public partial class MainViewModel : ObservableObject
             // 変数の値も、デバイスの表と同じ順に並べる
             foreach (var r in Rows.Where(r => r.Entry.IsMaster)) Values.Add(new(r.Entry, () => Settings.Series, Update));
         }
+        else CanUseDevices = false;
         Update();
+        // 登録はラベル、使うときは実デバイスということが多いので、置き換えられるなら実デバイスで始める
+        if (CanUseDevices && !Settings.KeepsLabels)
+        {
+            _useDevices = true;
+            Update();
+        }
+        OnPropertyChanged(nameof(UseDevices));
+        OnPropertyChanged(nameof(UseLabels));
     }
 
     public void AddReplace() => Replaces.Add(new(Update));
@@ -412,6 +429,12 @@ public partial class MainViewModel : ObservableObject
         {
             Assigns.Clear();
             foreach (var r in assignment.Rows) Assigns.Add(new(r, CommentOf, Update));
+        }
+        if (assignment.Starts.SequenceEqual(Starts.Select(s => s.Start))) foreach (var s in Starts) s.Refresh();
+        else
+        {
+            Starts.Clear();
+            foreach (var s in assignment.Starts) Starts.Add(new(s, Update));
         }
         if (!UseDevices) return;
         _completed = assignment.Apply(_completed);

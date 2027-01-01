@@ -35,3 +35,18 @@ public class AssignRow(AssignEntry entry, Func<AssignEntry, string> comment, Act
     public void Set(string column, string text) { if (column == nameof(Device)) Device = text; }
     public void Refresh() => OnPropertyChanged("");
 }
+
+/// <summary>「まとめて割り付け」の1つの種類。</summary>
+public class StartRow(AssignStart start, Action changed) : ObservableObject
+{
+    public AssignStart Start => start;
+    public string Title => start.Kind switch
+    {
+        "T" => "タイマ", "C" => "カウンタ", "ST" => "積算タイマ", "LT" => "ロングタイマ", "LC" => "ロングカウンタ", "LST" => "ロング積算タイマ", _ => start.Kind,
+    };
+    public string Example => "例: " + (start.Kind switch { "ビット" => "M100", "ワード" => "D100", _ => start.Kind + "0" });
+    public string Value { get => start.Typed; set { if (value != start.Typed) { start.Typed = value ?? ""; changed(); } } }
+    public string Note => start.Error.Length > 0 ? start.Error : start.Range;
+    public IBrush NoteBrush => start.Error.Length > 0 ? Brushes.Firebrick : Brushes.DimGray;
+    public void Refresh() { OnPropertyChanged(nameof(Note)); OnPropertyChanged(nameof(NoteBrush)); }
+}

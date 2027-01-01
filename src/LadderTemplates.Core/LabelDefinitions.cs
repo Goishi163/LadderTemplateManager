@@ -177,7 +177,7 @@ public static class LabelTable
         var lines = InstructionList.Parse(body);
         var instances = lines.Where(l => l.IsFbCall).SelectMany(l => l.Args.Skip(1)).ToHashSet();
         var keys = variables.Where(v => Label.IsLabel(v.Default)).Select(v => "{" + v.Name + "}").Where(k => !instances.Contains(k)).ToList();
-        var args = lines.SelectMany(l => l.Operands).ToList();
+        var args = lines.SelectMany(l => l.Operands.Select(a => Label.RemoveDigit(a, l, out _))).ToList();
         return (args.Any(a => keys.Any(k => a == k || a.StartsWith(k + "."))),
             args.Any(a => keys.Any(k => a.StartsWith(k + ".") && !Label.IsBit(a[k.Length..]))), lines.Any(l => l.IsFbCall));
     }
@@ -199,7 +199,8 @@ public static class LabelTable
         if (root.Contains('[')) return "";
         if (lines.Any(l => l.Args.Count == 1 && l.Args[0] == key && (l.Mnemonic is "OUT" or "SET" or "RST" or "PLS" or "PLF" || LadderDiagram.IsBitContact(l.Mnemonic))))
             return "ビット";
-        var members = lines.SelectMany(l => l.Args).Where(a => a.StartsWith(key + ".")).Select(a => Label.BaseName(a[(key.Length + 1)..].Split('.')[0])).Distinct().ToList();
+        if (lines.Any(l => l.Args.Any(a => Label.RemoveDigit(a, l, out var digit) == key && digit.Length > 0))) return "ビット";
+        var members = lines.SelectMany(l => l.Args.Select(a => Label.RemoveDigit(a, l, out _))).Where(a => a.StartsWith(key + ".")).Select(a => Label.BaseName(a[(key.Length + 1)..].Split('.')[0])).Distinct().ToList();
         return members.Count > 0 && structs.Where(s => members.All(m => s.Members.Any(x => x.Name == m))).ToList() is [var only] ? only.Name : "";
     }
 }

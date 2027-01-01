@@ -53,7 +53,8 @@ public static partial class TemplateEngine
     public static List<string> CommentKeys(IEnumerable<LadderLine> lines)
     {
         var keys = new List<string>();
-        foreach (var arg in lines.SelectMany(l => l.Operands).Where(a => !a.StartsWith('"')))
+        // {n}.K4Open は、メンバ Open のコメントを使う
+        foreach (var arg in lines.SelectMany(l => l.Operands.Where(a => !a.StartsWith('"')).Select(a => Label.RemoveDigit(a, l, out _))))
         {
             if (SpecialRegex().Match(arg) is { Success: true } special) keys.Add(special.Groups["key"].Value.ToUpperInvariant());
             var found = VariableRegex().Matches(arg);
@@ -220,7 +221,7 @@ public static partial class TemplateEngine
                 && Device.TrySplit(arg, series, out pre, out device, out post, out index);
         }
 
-        var found = lines.SelectMany(l => l.Operands)
+        var found = lines.SelectMany(l => l.Operands.Select(a => Label.RemoveDigit(a, l, out _)))
             .SelectMany(a => IsLabel(a, out var label, out _) ? [label] : Target(a, out _, out var d, out _, out var z) ? z.Length > 0 ? [d, z] : new[] { d } : []).Distinct()
             .Select((d, order) => { Device.TryParse(d, series, out var p, out var digits, out var n); return (Device: d, Prefix: p, Digits: digits, Number: n, Order: order); })
             .ToList();
@@ -245,20 +246,23 @@ public static partial class TemplateEngine
                 map[d.Device] = $"{d.Prefix}({name}{(d.Number == c[0].Number ? "" : "+" + (d.Number - c[0].Number))})";
         }
 
-        string Convert(string arg)
+        string Convert(string arg, LadderLine line)
         {
             if (includeConstants && Device.IsConstant(arg))
             {
                 var value = arg.ToUpperInvariant();
                 return map.TryGetValue(value, out var known) ? known : map[value] = Single(value);
             }
-            if (IsLabel(arg, out var label, out var member)) return map[label] + member;
+            // K4Flag は K4{n}、Cyl.K4Open は {n}.K4Open にする
+            if (Label.RemoveDigit(arg, line, out var digit) is var plain && digit.Length > 0 && IsLabel(plain, out var label, out var member))
+                return arg.StartsWith(digit, StringComparison.OrdinalIgnoreCase) ? digit + map[label] + member : map[label] + arg[label.Length..];
+            if (IsLabel(arg, out label, out member)) return map[label] + member;
             return Target(arg, out var pre, out var device, out var post, out var index)
                 ? pre + map[device] + post + (index.Length > 0 ? map[index] : "") : arg;
         }
         return (InstructionList.ToText(lines.Select(l => l.IsPointer
-            ? l with { Mnemonic = Convert(l.Mnemonic) } : l.IsFbParam ? l
-            : l with { Args = l.Args.Select((a, i) => l.IsFbCall && i == 0 ? a : Convert(a)).ToList() })), added);
+            ? l with { Mnemonic = Convert(l.Mnemonic, l) } : l.IsFbParam ? l
+            : l with { Args = l.Args.Select((a, i) => l.IsFbCall && i == 0 ? a : Convert(a, l)).ToList() })), added);
     }
 
     /// <summary>固定のデバイス番号が残っているテンプレートを、すべて変数の形にする。</summary>
@@ -274,6 +278,37 @@ public static partial class TemplateEngine
         // 以前の版が作った {X0} のような、番号がそのまま名前になっている変数を X(n) の形に直す
         ToLetters(t, series, n => IsDeviceName(n, series));
         FixSpecial(t, series);
+        FixDigits(t);
+    }
+
+    /// <summary>以前の版で「K4Flag」や「Cyl.K4Open」を名前とみなして登録したものを、桁の指定に直す。</summary>
+    public static void FixDigits(LadderTemplate t)
+    {
+        var lines = InstructionList.Parse(t.Body);
+        foreach (var v in t.Variables.ToList())
+        {
+            var key = "{" + v.Name + "}";
+            var plain = Label.RemoveDigit(v.Default.Trim(), out var digit);
+            // 接点に使っているか、その名前の定義があれば、K で始まる名前のラベル
+            if (digit.Length == 0 || !v.Default.Trim().StartsWith(digit, StringComparison.OrdinalIgnoreCase) || t.Labels.Any(l => l.Name == Label.BaseName(v.Default.Trim()))
+                || lines.Any(l => l.IsBitUse && l.Args[0] == key) || !lines.Any(l => l.Args.Contains(key))) continue;
+            var same = t.Variables.FirstOrDefault(o => o != v && o.Default.Trim() == plain);
+            var name = same == null ? key : "{" + same.Name + "}";
+            t.Body = ReplaceKey(t.Body, key, digit + name);
+            if (same == null) { v.Default = plain; continue; }
+            t.Variables.Remove(v);
+            if (t.Comments.Remove(key, out var comment)) t.Comments.TryAdd(name, comment);
+            t.Order.Remove(key);
+        }
+        var used = CommentKeys(InstructionList.Parse(t.Body)).ToHashSet();
+        string Move(string key) => !used.Contains(key) && Label.RemoveDigit(key, out _) is var plain && used.Contains(plain) ? plain : key;
+        foreach (var (key, comment) in t.Comments.ToList())
+            if (Move(key) is var moved && moved != key)
+            {
+                t.Comments.Remove(key);
+                t.Comments.TryAdd(moved, comment);
+            }
+        t.Order = t.Order.Select(Move).Distinct().ToList();
     }
 
     /// <summary>以前の版で SM(n) や SD(n) として登録した変数を、登録したときの番号に戻す。コメントと並び順も移す。</summary>

@@ -222,4 +222,22 @@ public class ClipTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Theory]
+    [InlineData("St.K4Err")] // コメントの見出しに桁の指定が付くかどうかは、実物で確かめていない
+    [InlineData("St.Err")]
+    public void A_digit_designation_is_not_part_of_the_member_name(string key)
+    {
+        var clip = new ClipLadder(Formats(MakeCells([["LD SM400", "MOV St.K4Err D0", "MOV K2Flag D1"]], [(key, "状態.異常"), ("K2Flag", "旗")])));
+        Assert.Equal([("St", "状態"), ("St.Err", "異常"), ("Flag", "旗")], clip.Comments);
+        List<(string, string)> Comments(string body, Dictionary<string, string>? comments = null)
+        {
+            var formats = clip.Build(InstructionList.Parse(body), PlcSeries.IqR, comments);
+            Assert.Equal(body, new ClipLadder(formats).Body.ReplaceLineEndings("\n"));
+            return [.. new ClipLadder(formats).Comments];
+        }
+        Assert.Equal([("Body", "状態"), ("Body.Err", "警報"), ("Lamp", "灯")], Comments("LD SM400\nMOV Body.K4Err D0\nMOV K2Lamp D1",
+            new() { ["Body"] = "状態", ["Body.Err"] = "警報", ["Lamp"] = "灯" }));
+        Assert.Contains("異常", Comments("LD SM400\nMOV K4M100 D0\nMOV K2M200 D1", new() { ["M100"] = "異常", ["M200"] = "旗" })[0].Item2);
+    }
 }

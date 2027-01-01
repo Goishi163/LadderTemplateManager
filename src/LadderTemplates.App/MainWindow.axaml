@@ -156,11 +156,26 @@
             </TabItem>
             <TabItem Name="LadderTab" Header="ラダー" FontSize="14"><Decorator Name="TabHost" /></TabItem>
             <TabItem Name="AssignTab" Header="実デバイスの割り付け" FontSize="14" IsVisible="{Binding UseDevices}">
-              <Grid RowDefinitions="Auto,*" Margin="10,4,10,8">
+              <Grid RowDefinitions="Auto,Auto,*" Margin="10,4,10,8">
                 <TextBlock Text="{Binding AssignNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
                            IsVisible="{Binding AssignNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <app:SheetGrid Grid.Row="1" Title="割り付け" Guide="先頭に番号を入れると、続きは定義の順に自動で決まります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
-                               Columns="ラベル,Name,90,r|デバイス,Device,96,|データ型,DataType,88,r|コメント,Comment,*,r|状態,Status,70,rx" />
+                <StackPanel Grid.Row="1" Margin="0,2,0,6" IsVisible="{Binding Starts.Count}">
+                  <TextBlock Text="まとめて割り付け" FontWeight="SemiBold" />
+                  <TextBlock Text="種類ごとに先頭の番号を1つ入れると、すべてのラベルに続きの番号が付きます" Classes="label" TextWrapping="Wrap" Margin="0,2,0,4" />
+                  <ItemsControl ItemsSource="{Binding Starts}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="app:StartRow">
+                        <Grid ColumnDefinitions="Auto,110,*" Margin="0,0,0,4">
+                          <TextBlock Text="{Binding Title}" MinWidth="64" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBox Grid.Column="1" Text="{Binding Value}" MinHeight="28" Padding="8,3" Watermark="{Binding Example}" AutomationProperties.Name="{Binding Title}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Note}" Foreground="{Binding NoteBrush}" FontSize="12" TextWrapping="Wrap" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <app:SheetGrid Grid.Row="2" Title="割り付け" Guide="1つずつ変えることもできます。空にすると自動に戻ります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
+                               Columns="ラベル,Name,124,r|デバイス,Device,84,|データ型,DataType,76,r|コメント,Comment,*,r|状態,Status,70,rx" />
               </Grid>
             </TabItem>
             <TabItem Header="{Binding LabelHeader}" FontSize="14" IsVisible="{Binding HasLabels}">

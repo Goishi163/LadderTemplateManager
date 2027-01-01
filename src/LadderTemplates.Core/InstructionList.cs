@@ -17,6 +17,9 @@ public sealed record LadderLine(int LineNumber, string Mnemonic, IReadOnlyList<s
     /// <summary>デバイスやラベルを書ける引数。</summary>
     public IEnumerable<string> Operands => IsPointer ? [Mnemonic] : IsFbParam ? [] : IsFbCall ? Args.Skip(1) : Args;
 
+    /// <summary>引数をビット1点として使う命令。</summary>
+    public bool IsBitUse => Args.Count == 1 && (Mnemonic is "OUT" or "SET" or "RST" or "PLS" or "PLF" || LadderDiagram.IsBitContact(Mnemonic));
+
     public bool IsPointer => Args.Count == 0 && Regex.IsMatch(Mnemonic, @"^[PI](\d+|\([^()]+\))$");
 
     public override string ToString()

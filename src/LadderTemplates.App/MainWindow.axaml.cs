@@ -41,6 +41,7 @@ public partial class MainWindow : Window
             if (e.Key == Avalonia.Input.Key.F1) HelpWindow.Open();
             else if (e is { Key: Avalonia.Input.Key.P, KeyModifiers: Avalonia.Input.KeyModifiers.Control } && Vm.HasSelection) { e.Handled = true; Print_Click(null, e); }
         };
+        Opened += (_, _) => { if (Vm.UseDevices) Tabs.SelectedItem = AssignTab; }; // 起動したときに選ばれているテンプレートの分
         Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
         DataContextChanged += (_, _) =>
         {
@@ -50,11 +51,7 @@ public partial class MainWindow : Window
             vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(vm.HidesTable) or nameof(vm.HidesLadder)) UpdateView();
-                if (e.PropertyName == nameof(vm.UseDevices) && vm.UseDevices)
-                {
-                    vm.HidesTable = false; // 割り付けを入力できるようにする
-                    Tabs.SelectedItem = AssignTab;
-                }
+                if (e.PropertyName == nameof(vm.UseDevices) && vm.UseDevices) Tabs.SelectedItem = AssignTab;
                 else if (Tabs.SelectedItem is TabItem { IsVisible: false }) Tabs.SelectedIndex = 0;
             };
         };
@@ -242,8 +239,8 @@ public partial class MainWindow : Window
             await Dialogs.Message(this, "保存場所を変えられません", $"このフォルダには書き込めません。別のフォルダを選んでください。\n{folder}");
             return;
         }
-        (s.Collapsed, s.LastFolder, s.HidesList, s.HidesTable, s.HidesLadder, s.Print) =
-            (Vm.Settings.Collapsed, Vm.Settings.LastFolder, Vm.Settings.HidesList, Vm.Settings.HidesTable, Vm.Settings.HidesLadder, Vm.Settings.Print);
+        (s.Collapsed, s.LastFolder, s.HidesList, s.HidesTable, s.HidesLadder, s.Print, s.KeepsLabels) =
+            (Vm.Settings.Collapsed, Vm.Settings.LastFolder, Vm.Settings.HidesList, Vm.Settings.HidesTable, Vm.Settings.HidesLadder, Vm.Settings.Print, Vm.Settings.KeepsLabels);
         Vm.ApplySettings(s);
         if (!changed) return;
         var count = TemplateLocation.Count(Vm.Store.TemplateFolder);
