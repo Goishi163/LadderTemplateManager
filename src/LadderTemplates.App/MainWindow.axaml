@@ -156,10 +156,19 @@
             </TabItem>
             <TabItem Name="LadderTab" Header="ラダー" FontSize="14"><Decorator Name="TabHost" /></TabItem>
             <TabItem Name="AssignTab" Header="実デバイスの割り付け" FontSize="14" IsVisible="{Binding UseDevices}">
-              <Grid RowDefinitions="Auto,Auto,*" Margin="10,4,10,8">
+              <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="10,4,10,8">
                 <TextBlock Text="{Binding AssignNote}" Classes="warn" TextWrapping="Wrap" Margin="0,0,0,4"
                            IsVisible="{Binding AssignNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <StackPanel Grid.Row="1" Margin="0,2,0,6" IsVisible="{Binding Starts.Count}">
+                <StackPanel Grid.Row="1" Margin="0,2,0,6">
+                  <WrapPanel ItemSpacing="8" LineSpacing="4">
+                    <TextBlock Text="変換表" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Content="読み込む" Padding="8,3" Click="ReadMap_Click" ToolTip.Tip="書き出した変換表 (CSV) を読み込み、同じラベルを同じ番号にします" />
+                    <Button Content="書き出す" Padding="8,3" Click="WriteMap_Click" ToolTip.Tip="ラベルと実デバイスの対応を、Excelで開けるCSVに保存します。読み込んだ表があれば、そこに足します" />
+                    <Button Content="外す" Padding="8,3" Click="ClearMap_Click" IsVisible="{Binding HasMap}" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding MapNote}" Classes="label" TextWrapping="Wrap" Margin="0,2,0,8" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Margin="0,2,0,6" IsVisible="{Binding Starts.Count}">
                   <TextBlock Text="まとめて割り付け" FontWeight="SemiBold" />
                   <TextBlock Text="種類ごとに先頭の番号を1つ入れると、すべてのラベルに続きの番号が付きます" Classes="label" TextWrapping="Wrap" Margin="0,2,0,4" />
                   <ItemsControl ItemsSource="{Binding Starts}">
@@ -174,7 +183,7 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </StackPanel>
-                <app:SheetGrid Grid.Row="2" Title="割り付け" Guide="1つずつ変えることもできます。空にすると自動に戻ります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
+                <app:SheetGrid Grid.Row="3" Title="割り付け" Guide="1つずつ変えることもできます。空にすると自動に戻ります" Rows="{Binding Assigns}" Series="{Binding Settings.Series}"
                                Columns="ラベル,Name,124,r|デバイス,Device,84,|データ型,DataType,76,r|コメント,Comment,*,r|状態,Status,70,rx" />
               </Grid>
             </TabItem>

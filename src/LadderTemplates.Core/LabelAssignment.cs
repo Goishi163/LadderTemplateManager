@@ -50,6 +50,8 @@ public sealed class AssignEntry
     /// <summary>K4 のような桁の指定でまとめて使う点数。なければ 0。</summary>
     public int Points { get; internal set; }
     public string DefinitionComment { get; internal set; } = "";
+    /// <summary>変換表での書き方。番号を省いた配列は、先頭の要素にする。</summary>
+    public string FullName { get; internal set; } = "";
 
     /// <summary>利用者が入力した文字。null なら自動。</summary>
     public string? Typed { get; set; }
@@ -71,6 +73,9 @@ public sealed class AssignStart(string kind)
     public string Error { get; internal set; } = "";
     /// <summary>使う範囲。M100～M107 など。</summary>
     public string Range { get; internal set; } = "";
+    /// <summary>入力がないので、変換表で使っている番号の次から付ける。</summary>
+    public bool IsAuto { get; internal set; }
+    internal int First { get; set; } = -1;
     internal int Used { get; set; }
 }
 
@@ -85,7 +90,7 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
     [GeneratedRegex(@"\((-?\d+)\.\.(-?\d+)\)\s*$")] private static partial Regex RangeRegex();
     [GeneratedRegex(@"\[[^\]]*\]")] private static partial Regex IndexRegex();
 
-    private sealed record Leaf(DataKind Kind, int? Offset, string DataType, string Comment, string StructName, int Index);
+    private sealed record Leaf(DataKind Kind, int? Offset, string DataType, string Comment, string StructName, int Index, string Path);
     private readonly Dictionary<string, Dictionary<string, Leaf>?> _expanded = [];
     private readonly Dictionary<string, AssignEntry> _entries = [];
     private readonly Dictionary<string, string> _devices = []; // 引数のラベル → 実デバイス
@@ -94,6 +99,10 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
     /// <summary>まとめて割り付けられる種類。定義で割り付けてあるラベルしかない種類は入らない。</summary>
     public List<AssignStart> Starts { get; private set; } = [];
     private readonly Dictionary<string, AssignStart> _starts = [];
+    /// <summary>読み込んだ変換表。同じラベルには同じ番号を付け、ほかのラベルは、表で使っている番号を避ける。</summary>
+    public DeviceMap? Map { get; set; }
+    // 変換表に書き出すとき、回路で使っていないメンバに付ける番号
+    private readonly List<(LabelDefinition Label, string Kind, Func<Leaf, string> DeviceOf)> _unused = [];
     /// <summary>ラベルのまま残る FB のインスタンス。</summary>
     public List<string> Instances { get; private set; } = [];
 
@@ -137,6 +146,7 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
                     (row.DataType, row.StructName) = (leaf?.DataType ?? "", leaf?.StructName ?? "");
                     row.DefinitionComment = leaf == null ? label?.Comment ?? "" : leaf.StructName.Length > 0 ? leaf.Comment : label!.Comment;
                     row.Points = 0;
+                    row.FullName = leaf?.Offset != null ? name + leaf.Path : target;
                     rows.Add(row);
                 }
                 if (digit.Length > 0) row.Points = Math.Max(row.Points, (digit[1] - '0') * 4);
@@ -148,23 +158,28 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
         var roots = labels.Select(l => l.Name).Concat(rows.Select(r => r.Root)).Distinct().ToList();
         Rows = rows.OrderBy(r => r.StructName.Length > 0).ThenBy(r => roots.IndexOf(r.Root)).ThenBy(r => r.Index).ToList();
 
+        _unused.Clear();
+        var reserved = Map == null ? [] : Reserve(labels, used, series);
         var starts = new List<AssignStart>();
         foreach (var group in Rows.GroupBy(r => (r.Root, r.Kind.Name)))
         {
             var label = labels.FirstOrDefault(d => d.Name == group.Key.Root);
             var fixedStart = label == null || group.First().StructName.Length > 0 ? "" : StartOf(label);
             var (places, size) = fixedStart.Length > 0 ? ([], 0) : Place(label, group.Key.Name, group);
+            var leaves = label is { DataType.Length: > 0 } ? Expand(label.DataType)?.Values.Where(l => l.Kind.Name == group.Key.Name && l.Offset != null).ToList() ?? [] : [];
             AssignStart? start = null;
-            if (places.Count > 0)
+            if (places.Count > 0 && (Map == null || group.Any(r => places.ContainsKey(r) && Map.Find(r.FullName) == null)))
             {
                 start = starts.FirstOrDefault(s => s.Kind == group.Key.Name);
                 if (start == null)
                 {
                     if (!_starts.TryGetValue(group.Key.Name, out start)) _starts[group.Key.Name] = start = new(group.Key.Name);
                     CheckStart(start, series);
+                    if (Map != null && start.Typed.Trim().Length == 0 && Map.NextOf(start.Kind, series) is { Length: > 0 } next) (start.Device, start.IsAuto) = (next, true);
                     starts.Add(start);
                 }
             }
+            if (Map != null && fixedStart.Length == 0) { AssignWithMap([.. group], label, leaves, places, size, start, reserved, series); continue; }
             AssignEntry? master = null;
             foreach (var r in group)
             {
@@ -181,10 +196,18 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
                 if (master == null && r.Offset != null && r.Kind.Name.Length > 0) master = r;
             }
             // 個別に変えたラベルの分も空けておく。1つ直しただけで、ほかのラベルの番号がずれないようにするため
-            if (start != null) start.Used += size;
+            if (label != null && !IsConstant(label))
+            {
+                var (blockStart, blockUsed) = (start?.Device ?? "", start?.Used ?? 0);
+                _unused.Add((label, group.Key.Name, l =>
+                    fixedStart.Length > 0 ? Next(fixedStart, l.Offset!.Value, series)
+                    : master is { Typed: not null, Error.Length: 0 } && l.Offset > master.Offset ? Next(master.Device, l.Offset.Value - master.Offset!.Value, series)
+                    : blockStart.Length > 0 ? Next(blockStart, blockUsed + l.Offset!.Value, series) : ""));
+            }
+            if (start != null) (start.First, start.Used) = (0, start.Used + size);
         }
-        foreach (var s in starts.Where(s => s.Device.Length > 0))
-            s.Range = Next(s.Device, s.Used - 1, series) is { Length: > 0 } last ? last == s.Device ? last : $"{s.Device}～{last}" : "";
+        foreach (var s in starts.Where(s => s.Device.Length > 0 && s.First >= 0))
+            s.Range = (Next(s.Device, s.First, series), Next(s.Device, s.Used - 1, series)) is ({ Length: > 0 } first, { Length: > 0 } last) ? last == first ? last : $"{first}～{last}" : "";
         Starts = [.. starts.OrderBy(s => s.Kind switch { "ビット" => 0, "ワード" => 1, _ => 2 })];
         WarnOverlaps(used, series);
 
@@ -209,9 +232,137 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
         }
     }
 
+    private static bool IsConstant(LabelDefinition l) => l.Class.Contains("CONSTANT", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>新しく番号を付けるときに避けるデバイス。変換表、回路で直接使うもの、定義の割付け、個別に入れた番号。</summary>
+    private HashSet<string> Reserve(IEnumerable<LabelDefinition> labels, IEnumerable<string> used, PlcSeries series)
+    {
+        var cells = new HashSet<string>();
+        Hold(cells, Map!.Cells(series));
+        foreach (var d in used) Hold(cells, Cells(d, 1, series));
+        foreach (var l in labels.Where(l => !IsConstant(l) && l.Device.Trim().Length > 0))
+            Hold(cells, Cells(l.Device.Trim(), (Expand(l.DataType)?.Values.Where(x => x.Offset != null).Select(x => x.Offset!.Value + x.Kind.Size).DefaultIfEmpty(1).Max()) ?? 1, series));
+        foreach (var r in Rows.Where(r => !string.IsNullOrWhiteSpace(r.Typed))) Hold(cells, Cells(r.Typed!.Trim(), Math.Max(1, Math.Max(r.Kind.Size, r.Points)), series));
+        return cells;
+    }
+
+    /// <summary>D100.5 を使っていれば、ワードの D100 も使えない。「D100.」を入れて見分ける。</summary>
+    private static void Hold(HashSet<string> reserved, IEnumerable<string> cells)
+    {
+        foreach (var c in cells)
+        {
+            reserved.Add(c);
+            if (c.Contains('.')) reserved.Add(c[..(c.IndexOf('.') + 1)]);
+        }
+    }
+
+    private static bool IsFree(string device, int size, HashSet<string> reserved, PlcSeries series, out List<string> cells)
+    {
+        cells = Cells(device, size, series);
+        return cells.Count > 0 && !cells.Any(c => reserved.Contains(c) || reserved.Contains(c.Contains('.') ? c[..c.IndexOf('.')] : c + "."));
+    }
+
+    /// <summary>1つのラベルの1つの種類を、変換表に合わせて割り付ける。表にないラベルは、空いている続きの番号にまとめて置く。</summary>
+    private void AssignWithMap(List<AssignEntry> group, LabelDefinition? label, List<Leaf> leaves, Dictionary<AssignEntry, int> places, int size, AssignStart? start,
+        HashSet<string> reserved, PlcSeries series)
+    {
+        var devices = new Dictionary<string, (string Device, string Status)>();
+        const string FromMap = "変換表";
+        // 先頭の番号を個別に変えたときは、変換表がないときと同じように、続きも変える
+        var master = group[0].Offset != null && !string.IsNullOrWhiteSpace(group[0].Typed) ? group[0] : null;
+        if (master != null)
+        {
+            Assign(master, Map!.Find(master.FullName)?.Device ?? "", FromMap, series);
+            if (master.Typed == null || master.Error.Length > 0) master = null; // 表と同じ番号か、使えない番号
+        }
+        var slots = leaves.Select(l => (Name: label!.Name + l.Path, l.Offset, Size: Math.Max(1, l.Kind.Size))).ToList();
+        foreach (var r in group.Where(r => r.Offset == null)) slots.Add((r.FullName, null, Math.Max(1, Math.Max(r.Kind.Size, r.Points))));
+        foreach (var s in slots)
+            if (master != null && s.Offset > master.Offset) devices[s.Name] = (Next(master.Device, s.Offset.Value - master.Offset!.Value, series), $"自動({master.Name} の続き)");
+            else if (master != null && s.Name == master.FullName) devices[s.Name] = (master.Device, "");
+            else if (Map!.Find(s.Name) is { } m) devices[s.Name] = (m.Device, FromMap);
+
+        if (!slots.Any(s => s.Offset != null && devices.ContainsKey(s.Name)))
+        {
+            // 表にないラベル。使わないメンバの分も続けて空ける
+            if (places.Count > 0 && Take(size) is { } first)
+            {
+                foreach (var l in leaves) devices[label!.Name + l.Path] = (Next(start!.Device, first + l.Offset!.Value, series), "一括");
+                foreach (var (r, place) in places) devices.TryAdd(r.FullName, (Next(start!.Device, first + place, series), "一括"));
+            }
+        }
+        else
+        {
+            // 表を書き出した後に増えたメンバなど。並び順どおりの番号が空いていればそこに、なければ最後に足す
+            (int Offset, string Name, string Device)? before = null;
+            foreach (var s in slots)
+            {
+                if (devices.TryGetValue(s.Name, out var known)) { if (s.Offset is { } o && CanFollow(known.Device)) before = (o, s.Name, known.Device); continue; }
+                if (s.Offset == null && !places.Keys.Any(r => r.FullName == s.Name)) continue;
+                if (s.Offset != null && before is { } b && Next(b.Device, s.Offset.Value - b.Offset, series) is { Length: > 0 } next && IsFree(next, s.Size, reserved, series, out var cells))
+                {
+                    Hold(reserved, cells);
+                    devices[s.Name] = (next, $"自動({b.Name} の続き)");
+                }
+                else if (Take(s.Size) is { } at) devices[s.Name] = (Next(start!.Device, at, series), "一括");
+            }
+        }
+        foreach (var r in group)
+        {
+            var (auto, status) = devices.GetValueOrDefault(r.FullName, ("", ""));
+            if (r == master) auto = Map!.Find(r.FullName)?.Device ?? "";
+            Assign(r, auto, status, series);
+            if (r.Error.Length > 0 && status == FromMap && r.Typed == null && r.Device.Length > 0) r.Error = "変換表の番号: " + r.Error;
+            if (r.Points > 0 && r.Error.Length == 0) r.Status = $"{r.Points}点まとめて使用" + (r.Status.Length > 0 ? $"、{r.Status}" : "");
+        }
+        if (label != null && !IsConstant(label)) _unused.Add((label, group[0].Kind.Name, l => devices.GetValueOrDefault(label.Name + l.Path).Device ?? ""));
+
+        // 入出力は1点ずつ配線で決まるので、変換表の X や Y の続きは付けない。型に合わない番号の続きも付けない
+        bool CanFollow(string device) => Check(device, group[0].Kind, series, out _) == null
+            && !(Device.TryParse(device, series, out var prefix, out _, out _) && prefix is "X" or "Y" or "DX" or "DY");
+
+        // 空いている場所を、先頭の番号から順に探す
+        int? Take(int count)
+        {
+            if (start is not { Device.Length: > 0 } || count <= 0) return null;
+            var at = start.Used;
+            for (var i = 0; i < count; i++)
+            {
+                if (Next(start.Device, at + i, series) is not { Length: > 0 } device) return null;
+                if (!IsFree(device, 1, reserved, series, out _)) { at += i + 1; i = -1; }
+            }
+            for (var i = 0; i < count; i++) Hold(reserved, Cells(Next(start.Device, at + i, series), 1, series));
+            if (start.First < 0) start.First = at;
+            start.Used = at + count;
+            return at;
+        }
+    }
+
+    /// <summary>いまの割り付けを加えた変換表。読み込んだ表の行は、回路で使っていないものも残す。構造体の使っていないメンバも入れる。</summary>
+    public DeviceMap ToMap(Func<AssignEntry, string> comment)
+    {
+        var rows = Map?.Rows.ToList() ?? [];
+        var index = new Dictionary<string, int>();
+        for (var i = 0; i < rows.Count; i++) if (rows[i].Device.Length > 0) index.TryAdd(rows[i].Label, i);
+        for (var i = 0; i < rows.Count; i++) index.TryAdd(rows[i].Label, i);
+        var found = new List<(int Root, int Index, MapRow Row)>();
+        var roots = Rows.Select(r => r.Root).Distinct().ToList();
+        foreach (var r in Rows.Where(r => r.Error.Length == 0 && r.Device.Length > 0 && !Device.IsConstant(r.Device)))
+            found.Add((roots.IndexOf(r.Root), r.Index, new(r.FullName, r.Device, r.DataType.Length > 0 ? r.DataType : r.Kind.Name, comment(r))));
+        var names = Rows.Select(r => r.FullName).ToHashSet();
+        foreach (var (label, kind, deviceOf) in _unused)
+            foreach (var l in Expand(label.DataType)?.Values.Where(l => l.Kind.Name == kind && l.Offset != null && !names.Contains(label.Name + l.Path)) ?? [])
+                if (deviceOf(l) is { Length: > 0 } device) found.Add((roots.IndexOf(label.Name), l.Index, new(label.Name + l.Path, device, l.DataType, l.StructName.Length > 0 ? l.Comment : label.Comment)));
+        foreach (var (_, _, row) in found.OrderBy(f => f.Root).ThenBy(f => f.Index))
+            if (index.TryGetValue(row.Label, out var i))
+                rows[i] = rows[i] with { Device = row.Device, DataType = rows[i].DataType.Length > 0 ? rows[i].DataType : row.DataType, Comment = rows[i].Comment.Length > 0 ? rows[i].Comment : row.Comment };
+            else { index[row.Label] = rows.Count; rows.Add(row); }
+        return new(rows);
+    }
+
     private static void CheckStart(AssignStart s, PlcSeries series)
     {
-        (s.Device, s.Error, s.Range, s.Used) = ("", "", "", 0);
+        (s.Device, s.Error, s.Range, s.Used, s.First, s.IsAuto) = ("", "", "", 0, -1, false);
         if (string.IsNullOrWhiteSpace(s.Typed)) return;
         s.Error = Check(s.Typed, new(s.Kind, 1), series, out var device) ?? (Device.IsConstant(device) ? "先頭に定数は使えません" : "");
         if (s.Error.Length == 0) s.Device = device;
@@ -242,7 +393,7 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
     /// <summary>定義から決まる先頭。定数のラベルなら、その値。</summary>
     private static string StartOf(LabelDefinition l)
     {
-        if (l.Class.Contains("CONSTANT", StringComparison.OrdinalIgnoreCase) && l.Constant.Trim() is { Length: > 0 } c)
+        if (IsConstant(l) && l.Constant.Trim() is { Length: > 0 } c)
             return Device.IsConstant(c) ? c.ToUpperInvariant() : Device.IsConstant("K" + c) ? "K" + c : Device.IsConstant("E" + c) ? "E" + c : "";
         return l.Device.Trim();
     }
@@ -271,7 +422,7 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
     }
 
     /// <summary>使うデバイスを1点ずつ並べる。</summary>
-    private static List<string> Cells(string text, int size, PlcSeries series)
+    internal static List<string> Cells(string text, int size, PlcSeries series)
     {
         if (!Device.TrySplit(text, series, out var pre, out var device, out var post, out _)) return [];
         if (!Device.TryParse(device, series, out var prefix, out _, out var n)) return [device + post.ToUpperInvariant()];
@@ -391,7 +542,7 @@ public sealed partial class LabelAssignment(IReadOnlyList<StructDefinition> stru
                 if (kind != null)
                 {
                     int? offset = kind.Size == 0 || hasRange && !range.Success || next.GetValueOrDefault(kind.Name) < 0 ? null : next.GetValueOrDefault(kind.Name);
-                    result[p] = new(kind, offset, LabelTable.TypeName(type), comment, structName, result.Count);
+                    result[p] = new(kind, offset, isText ? type.Trim() : LabelTable.TypeName(type), comment, structName, result.Count, p);
                     next[kind.Name] = offset == null ? -1 : offset.Value + kind.Size; // 大きさのわからないものより後ろは、決められない
                 }
                 else

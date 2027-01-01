@@ -233,6 +233,46 @@ public partial class MainWindow : Window
         Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()), structs);
     });
 
+    private static FilePickerFileType MapType => new("変換表 (CSV)") { Patterns = ["*" + DeviceMap.Extension] };
+
+    private async void ReadMap_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType] });
+        if (files.Count == 0) return;
+        using var m = new MemoryStream();
+        await using (var s = await files[0].OpenReadAsync()) await s.CopyToAsync(m);
+        var problems = Vm.ReadMap(m.ToArray(), files[0].Name, files[0].TryGetLocalPath());
+        if (problems.Count > 0)
+            await Dialogs.Message(this, "変換表の確認", "変換表を読み込みましたが、確認が必要な行があります。\n\n" + string.Join("\n", problems.Take(12)) + (problems.Count > 12 ? $"\nほか {problems.Count - 12}件" : ""));
+    });
+
+    private async void WriteMap_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var map = Vm.CreateMap();
+        if (map.Rows.Count == 0) { await Dialogs.Message(this, "変換表", "番号の決まったラベルがありません。先に、ラベルに番号を割り付けてください。"); return; }
+        var file = await StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = "変換表を書き出す", SuggestedFileName = Vm.MapFile?.Name ?? "変換表" + DeviceMap.Extension,
+            DefaultExtension = DeviceMap.Extension[1..], FileTypeChoices = [MapType], ShowOverwritePrompt = true,
+        });
+        if (file == null) return;
+        var path = file.TryGetLocalPath();
+        // 読み込んだ後に Excel で直したものを、気づかずに消さないようにする
+        if (path != null && Vm.MapFile is { } last && last.Path == path && File.Exists(path) && !File.ReadAllBytes(path).SequenceEqual(last.Data)
+            && !await Dialogs.Confirm(this, "変換表", $"「{file.Name}」は、このアプリで読み込んだ後に書き換えられています。このまま保存すると、その変更は消えます。\n変更を残すときは「キャンセル」を押し、先に「読み込む」で読み直してください。", "上書きする")) return;
+        var data = map.ToCsv();
+        try
+        {
+            await using var s = await file.OpenWriteAsync();
+            s.SetLength(0);
+            await s.WriteAsync(data);
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { throw new IOException($"「{file.Name}」に保存できません。Excelで開いているときは、閉じてからもう一度保存してください。\n{x.Message}"); }
+        Vm.MapSaved(map, data, file.Name, path);
+    });
+
+    private void ClearMap_Click(object? sender, RoutedEventArgs e) => Vm.ClearMap();
+
     private async void Print_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         await new PrintWindow(PrintSource.Of(Vm), Vm.Settings.Print).ShowDialog(this);

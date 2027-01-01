@@ -44,9 +44,9 @@ public class StartRow(AssignStart start, Action changed) : ObservableObject
     {
         "T" => "タイマ", "C" => "カウンタ", "ST" => "積算タイマ", "LT" => "ロングタイマ", "LC" => "ロングカウンタ", "LST" => "ロング積算タイマ", _ => start.Kind,
     };
-    public string Example => "例: " + (start.Kind switch { "ビット" => "M100", "ワード" => "D100", _ => start.Kind + "0" });
+    public string Example => start.IsAuto ? "自動" : "例: " + (start.Kind switch { "ビット" => "M100", "ワード" => "D100", _ => start.Kind + "0" });
     public string Value { get => start.Typed; set { if (value != start.Typed) { start.Typed = value ?? ""; changed(); } } }
-    public string Note => start.Error.Length > 0 ? start.Error : start.Range;
+    public string Note => start.Error.Length > 0 ? start.Error : start.IsAuto && start.Range.Length > 0 ? $"変換表の続き: {start.Range}" : start.Range;
     public IBrush NoteBrush => start.Error.Length > 0 ? Brushes.Firebrick : Brushes.DimGray;
-    public void Refresh() { OnPropertyChanged(nameof(Note)); OnPropertyChanged(nameof(NoteBrush)); }
+    public void Refresh() { OnPropertyChanged(nameof(Example)); OnPropertyChanged(nameof(Note)); OnPropertyChanged(nameof(NoteBrush)); }
 }

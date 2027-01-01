@@ -78,6 +78,55 @@ public partial class MainViewModel : ObservableObject
     /// <summary>種類ごとの先頭の番号。入れると、すべてのラベルに続きの番号が付く。</summary>
     public ObservableCollection<StartRow> Starts { get; } = [];
     private LabelAssignment? _assignment;
+
+    // ラベルと実デバイスの変換表。読み込むと、外すかアプリを終わるまで、どのテンプレートでも使う
+    private DeviceMap? _map;
+    /// <summary>変換表のファイルと、最後に読み書きしたときの中身。</summary>
+    public (string Name, string? Path, byte[] Data)? MapFile { get; private set; }
+    public bool HasMap => _map != null;
+    public string MapNote => MapFile is { } f ? $"使用中: {f.Name} ({_map!.Rows.Count}行)" : "同じラベルを、ほかのテンプレートでも同じ番号にできます";
+
+    private void UseMap(DeviceMap? map, (string, string?, byte[])? file)
+    {
+        (_map, MapFile) = (map, file);
+        if (_assignment != null) _assignment.Map = map;
+        OnPropertyChanged(nameof(HasMap));
+        OnPropertyChanged(nameof(MapNote));
+        Update();
+    }
+
+    /// <summary>変換表を読み込み、いまのテンプレートにも当てはめる。</summary>
+    /// <returns>知らせること。なければ空</returns>
+    public List<string> ReadMap(byte[] data, string name, string? path)
+    {
+        var map = DeviceMap.Parse(data);
+        if (map.Rows.Count == 0) throw new LadderFormatException("変換表に、ラベルの行がありません。");
+        var problems = map.FindProblems(Settings.Series);
+        // 表にあるラベルは、先に入れてあった番号より、表の番号を使う
+        foreach (var a in Assigns.Where(a => map.Find(a.Entry.FullName) != null)) a.Entry.Typed = null;
+        UseMap(map, (name, path, data));
+        problems.AddRange(Assigns.Where(a => a.Entry.Error.Length > 0 && a.Entry.Device.Length > 0 && map.Find(a.Entry.FullName) != null).Select(a => $"{a.Name}: {a.Entry.Error}").Where(p => !problems.Contains(p)));
+        Status = $"変換表を読み込みました: {name} ({map.Rows.Count}行、この回路で使うラベル {Assigns.Count(a => map.Find(a.Entry.FullName) != null)}件)";
+        return problems;
+    }
+
+    /// <summary>いまの割り付けを加えた変換表。</summary>
+    public DeviceMap CreateMap() => _assignment!.ToMap(CommentOf);
+
+    /// <summary>書き出した表を、次のテンプレートでもそのまま使う。</summary>
+    public void MapSaved(DeviceMap map, byte[] data, string name, string? path)
+    {
+        var added = map.Rows.Count - (_map?.Rows.Count ?? 0);
+        var left = Assigns.Count(a => a.Entry.Error.Length > 0 || a.Device.Length == 0);
+        UseMap(map, (name, path, data));
+        Status = $"変換表を保存しました: {name} ({map.Rows.Count}行、追加 {added}行)。続けて選ぶテンプレートでも、この表の番号を使います。" + (left > 0 ? $" 番号の決まっていないラベル {left}件は入っていません。" : "");
+    }
+
+    public void ClearMap()
+    {
+        UseMap(null, null);
+        Status = "変換表を外しました。ファイルは消していません。";
+    }
     /// <summary>利用者が出力を切り替えたとき。次のテンプレートと次の起動でも、同じ出力で始める。</summary>
     partial void OnUseDevicesChanged(bool value)
     {
@@ -412,7 +461,7 @@ public partial class MainViewModel : ObservableObject
             AddReplace(); // 何を置き換えるかは利用者が決めるので、空の1行だけを出す
             _table = new(t) { Replace = Replace };
             _table.Update(Settings.Series);
-            _assignment = new(t.Structs, t.UsesFbs == true);
+            _assignment = new(t.Structs, t.UsesFbs == true) { Map = _map };
             foreach (var r in DeviceRow.Sorted(_table.Rows.Select(e => new DeviceRow(e, t.Comments.GetValueOrDefault(e.Key, ""), Replace, Update)), Rank)) Rows.Add(r);
             // 変数の値も、デバイスの表と同じ順に並べる
             foreach (var r in Rows.Where(r => r.Entry.IsMaster)) Values.Add(new(r.Entry, () => Settings.Series, Update));
