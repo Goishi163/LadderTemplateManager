@@ -66,6 +66,17 @@ public class DeviceMapTests
     }
 
     [Fact]
+    public void ファイル名は構造体の名前から作る()
+    {
+        Assert.Equal("Cylinder.csv", DeviceMap.FileNameOf([("起動SW", ""), ("Cyl1", "Cylinder"), ("Cyl2", "Cylinder")]));
+        Assert.Equal("起動SW.csv", DeviceMap.FileNameOf([("起動SW", "")]));
+        Assert.Equal("Cylinderほか1件.csv", DeviceMap.FileNameOf([("Cyl1", "Cylinder"), ("Ax", "Axis"), ("Cyl2", "Cylinder")]));
+        Assert.Equal("起動SWほか1件.csv", DeviceMap.FileNameOf([("起動SW", ""), ("停止SW", ""), ("起動SW", "")]));
+        Assert.Equal("A_B.csv", DeviceMap.FileNameOf([("A/B", "")]));
+        Assert.Equal("変換表.csv", DeviceMap.FileNameOf([]));
+    }
+
+    [Fact]
     public void 入出力の続きには付けない()
     {
         var (_, run) = Make("LD Cyl1.Open\nOUT Cyl1.Close", [L("Cyl1", "stCyl")], Map("Cyl1.Open X20", "Other M7"));

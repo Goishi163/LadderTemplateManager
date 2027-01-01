@@ -237,7 +237,7 @@ public partial class MainWindow : Window
 
     private async void ReadMap_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType] });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType], SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(Vm.MapFolder) });
         if (files.Count == 0) return;
         using var m = new MemoryStream();
         await using (var s = await files[0].OpenReadAsync()) await s.CopyToAsync(m);
@@ -252,7 +252,7 @@ public partial class MainWindow : Window
         if (map.Rows.Count == 0) { await Dialogs.Message(this, "変換表", "番号の決まったラベルがありません。先に、ラベルに番号を割り付けてください。"); return; }
         var file = await StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = "変換表を書き出す", SuggestedFileName = Vm.MapFile?.Name ?? "変換表" + DeviceMap.Extension,
+            Title = "変換表を書き出す", SuggestedFileName = Vm.MapFileName, SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(Vm.MapFolder),
             DefaultExtension = DeviceMap.Extension[1..], FileTypeChoices = [MapType], ShowOverwritePrompt = true,
         });
         if (file == null) return;

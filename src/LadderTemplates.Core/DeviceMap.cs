@@ -83,6 +83,19 @@ public sealed partial class DeviceMap
         return problems;
     }
 
+    /// <summary>書き出すときに最初に入れておくファイル名。「Cylinder.csv」のように構造体名にし、2種類以上なら「Cylinderほか1件.csv」とする。構造体がなければ、ラベル名で同じ形にする。</summary>
+    /// <param name="labels">番号の決まったラベルと、その構造体の名前。構造体でなければ空</param>
+    public static string FileNameOf(IEnumerable<(string Label, string Struct)> labels)
+    {
+        var all = labels.ToList();
+        var names = all.Select(l => l.Struct).Where(s => s.Length > 0).Distinct().ToList();
+        if (names.Count == 0) names = all.Select(l => l.Label).Distinct().ToList();
+        if (names.Count == 0) return "変換表" + Extension;
+        var name = string.Concat(names[0].Select(c => c < ' ' || "\\/:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.');
+        if (name.Length > 80) name = name[..80];
+        return name + (names.Count > 1 ? $"ほか{names.Count - 1}件" : "") + Extension;
+    }
+
     /// <summary>Excel でそのまま開けるよう、BOM 付きの UTF-8 にする。</summary>
     public byte[] ToCsv() =>
         [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(string.Concat(Rows.Select(r => new[] { r.Label, r.Device, r.DataType, r.Comment }).Prepend(Headers)

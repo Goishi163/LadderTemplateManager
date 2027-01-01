@@ -113,6 +113,13 @@ public partial class MainViewModel : ObservableObject
     /// <summary>いまの割り付けを加えた変換表。</summary>
     public DeviceMap CreateMap() => _assignment!.ToMap(CommentOf);
 
+    /// <summary>書き出すときに最初に入れておくファイル名。変換表を使っていれば、同じ表に足せるよう、その名前にする。</summary>
+    public string MapFileName => MapFile?.Name ?? DeviceMap.FileNameOf(Assigns.Where(a => a.Entry.Error.Length == 0 && a.Device.Length > 0).Select(a =>
+        (a.Entry.Root, a.Entry.StructName.Length == 0 ? "" : Labels.FirstOrDefault(l => l.Name == a.Entry.Root) is { } l ? LabelTable.TypeName(l.DataType) : a.Entry.StructName)));
+
+    /// <summary>変換表の画面が最初に開くフォルダ。使っている表のある場所か、EXE と同じフォルダ。</summary>
+    public string MapFolder => Path.GetDirectoryName(MapFile?.Path) is { Length: > 0 } f && Directory.Exists(f) ? f : App.ExeFolder;
+
     /// <summary>書き出した表を、次のテンプレートでもそのまま使う。</summary>
     public void MapSaved(DeviceMap map, byte[] data, string name, string? path)
     {
