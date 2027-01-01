@@ -25,9 +25,8 @@
       <Style Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Opacity" Value="0.4" /></Style>
       <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#E3EEF9" /></Style>
       <Style Selector="^.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#CFE3F7" /></Style>
-      <Style Selector="^.accent /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#0078D7" /><Setter Property="Foreground" Value="White" /></Style>
+      <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#B5D2EE" /></Style>
     </Style>
-    <Style Selector="Button.ribbon.accent"><Setter Property="Foreground" Value="White" /></Style>
     <Style Selector="Border.ribbonGroup">
       <Setter Property="BorderBrush" Value="#D5D9DE" /><Setter Property="BorderThickness" Value="0,0,1,0" /><Setter Property="Padding" Value="8,0" />
     </Style>

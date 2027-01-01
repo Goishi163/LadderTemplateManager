@@ -16,7 +16,7 @@
         <Border Classes="ribbonGroup"><DockPanel>
           <TextBlock DockPanel.Dock="Bottom" Text="GX Works3へ渡す" Classes="label" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0" />
           <StackPanel Orientation="Horizontal" Spacing="2">
-            <Panel IsEnabled="{Binding IsClip}"><app:RibbonButton Text="ラダーをコピー" Icon="M3,4 V20 M21,4 V20 M3,12 H8 M8,7 V17 M12,7 V17 M12,12 H21" Click="CopyClip_Click" Classes="accent" IsEnabled="{Binding IsReady}" /></Panel>
+            <Panel IsEnabled="{Binding IsClip}"><app:RibbonButton Text="ラダーをコピー" Icon="M3,4 V20 M21,4 V20 M3,12 H8 M8,7 V17 M12,7 V17 M12,12 H21" Click="CopyClip_Click" IsEnabled="{Binding IsReady}" /></Panel>
             <app:RibbonButton Text="コメントをコピー" Icon="M4,4 H20 V16 H11 L7,20 V16 H4 Z M8,8 H16 M8,12 H13" Click="CopyDeviceComments_Click" IsEnabled="{Binding IsReady}" />
           </StackPanel>
         </DockPanel></Border>
