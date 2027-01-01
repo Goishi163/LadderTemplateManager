@@ -23,6 +23,8 @@ public sealed class LadderTemplate
     public string Name { get; set; } = "";
     public string Category { get; set; } = "";
     public string Description { get; set; } = "";
+    /// <summary>参考URL。開くときは ReferenceLink で確かめる。</summary>
+    public List<string> Links { get; set; } = [];
     /// <summary>命令リスト。デバイスは {変数名} または {変数名+1} と書く。</summary>
     public string Body { get; set; } = "";
     public List<TemplateVariable> Variables { get; set; } = [];
@@ -42,7 +44,7 @@ public sealed class LadderTemplate
 
     public LadderTemplate Copy(string id) => new()
     {
-        Id = id, Name = Name, Category = Category, Description = Description, Body = Body, Clip = Clip, Comments = new(Comments),
+        Id = id, Name = Name, Category = Category, Description = Description, Links = [.. Links], Body = Body, Clip = Clip, Comments = new(Comments),
         Variables = Variables.Select(v => new TemplateVariable { Name = v.Name, Comment = v.Comment, Default = v.Default }).ToList(),
         Order = [.. Order], UsesLabels = UsesLabels, UsesStructs = UsesStructs, UsesFbs = UsesFbs,
         Labels = Labels.Select(l => l.Copy()).ToList(), Structs = Structs.Select(s => s.Copy()).ToList(),

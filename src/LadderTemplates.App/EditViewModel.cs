@@ -14,6 +14,8 @@ public partial class EditViewModel : ObservableObject
     [ObservableProperty] private string _name;
     [ObservableProperty] private string _category;
     [ObservableProperty] private string _description;
+    /// <summary>参考URL。1行に1つ。</summary>
+    [ObservableProperty] private string _links;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SourceText))] private string _body;
     [ObservableProperty] private bool _includeConstants;
     [ObservableProperty] private bool _group = true;
@@ -79,7 +81,7 @@ public partial class EditViewModel : ObservableObject
         _before = all.FirstOrDefault(o => o.Id == t.Id)?.Structs ?? [];
         _id = t.Id;
         _settings = settings;
-        (_name, _category, _description, _body) = (t.Name, t.Category, t.Description, t.Body);
+        (_name, _category, _description, _links, _body) = (t.Name, t.Category, t.Description, string.Join("\n", t.Links), t.Body);
         _clip = t.Clip;
         try { if (_clip != null) _ladder = new(_clip); }
         catch (LadderFormatException) { _clip = null; }
@@ -713,12 +715,13 @@ public partial class EditViewModel : ObservableObject
             : Body.Trim().Length == 0 ? "回路がありません。GX Works3で回路をコピーし、Ctrl+Vで貼り付けてください。"
             : FindProblems() is { Count: > 0 } p ? string.Join("\n", p) : "";
         if (Structs.Any(s => s.Name.Trim().Length == 0) || _labels.Any(l => l.Name.Length == 0)) error = "名前が空のラベルか構造体があります。";
+        if (ReferenceLink.Split(Links ?? "").FirstOrDefault(l => ReferenceLink.Parse(l) == null) is { } bad) error = $"参考URLは、https:// か http:// から始まる形で、1行に1つずつ入れてください。\n{bad}";
         if (Structs.GroupBy(s => s.Name.Trim()).FirstOrDefault(g => g.Count() > 1) is { } same) error = $"構造体 {same.Key} が2つ以上あります。1つにしてください。";
         if (error.Length > 0) return null;
         foreach (var s in Structs) if (s.Name != s.Name.Trim()) s.Name = s.Name.Trim();
         var built = new LadderTemplate
         {
-            Id = _id, Name = Name.Trim(), Category = Category.Trim(), Description = Description.Trim(), Body = Body.TrimEnd(), Clip = Clip,
+            Id = _id, Name = Name.Trim(), Category = Category.Trim(), Description = Description.Trim(), Links = ReferenceLink.Split(Links ?? ""), Body = Body.TrimEnd(), Clip = Clip,
             Comments = Rows.Where(r => r.HasComment && r.Source.Trim().Length > 0).ToDictionary(r => r.Entry.Key, r => r.Source.Trim()),
             Variables = TemplateEngine.FindVariables(Body).Select(n => Copy(Known(n))).ToList(),
             Order = _order.Count == 0 ? [] : Rows.Select(r => r.Entry.Key).ToList(),

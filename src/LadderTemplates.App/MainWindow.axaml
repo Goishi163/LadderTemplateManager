@@ -122,6 +122,13 @@
           <TextBlock Text="{Binding Selected.Template.Name, FallbackValue=''}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </DockPanel>
         <TextBlock Text="{Binding Selected.Template.Description, FallbackValue=''}" TextWrapping="Wrap" Foreground="#444" />
+        <ItemsControl ItemsSource="{Binding Selected.Template.Links, FallbackValue={x:Null}}" HorizontalAlignment="Left">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Button Classes="link" Click="Link_Click" ToolTip.Tip="{Binding}"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
 
       <Grid Name="Panes" Grid.Row="1" ColumnDefinitions="1*,10,1.35*" Margin="0,8,0,0">

@@ -50,8 +50,8 @@ public static partial class TemplateExchange
         var ids = new HashSet<string>();
         foreach (var t in p.Templates)
         {
-            if (t is not { Name: not null, Category: not null, Description: not null, Body: not null, Variables: not null, Comments: not null }
-                || t.Name.Trim().Length == 0 || t.Comments.Values.Any(c => c == null)
+            if (t is not { Name: not null, Category: not null, Description: not null, Links: not null, Body: not null, Variables: not null, Comments: not null }
+                || t.Name.Trim().Length == 0 || t.Links.Contains(null!) || t.Comments.Values.Any(c => c == null)
                 || t.Variables.Any(v => v is not { Name: not null, Comment: not null, Default: not null })
                 || t.Order == null || t.Order.Contains(null!) || t.Labels == null || t.Structs == null || t.Labels.Any(Broken) || t.Structs.Any(d => d is not { Name: not null, Members: not null } || d.Members.Any(Broken))
                 || t.Clip?.Any(c => c is not { Name: not null, Data: not null }) == true)
@@ -95,7 +95,7 @@ public static partial class TemplateExchange
     /// <summary>Id を除いた中身。書いた順番の違いは無視する。</summary>
     internal static string Content(LadderTemplate t) => JsonSerializer.Serialize(new
     {
-        t.Name, t.Category, t.Description, Body = t.Body.ReplaceLineEndings("\n").Trim(),
+        t.Name, t.Category, t.Description, t.Links, Body = t.Body.ReplaceLineEndings("\n").Trim(),
         Variables = t.Variables.OrderBy(v => v.Name, StringComparer.Ordinal),
         Comments = t.Comments.OrderBy(c => c.Key, StringComparer.Ordinal), t.Clip, t.Order, t.Labels, t.Structs, t.UsesLabels, t.UsesStructs, t.UsesFbs,
     }, Json);

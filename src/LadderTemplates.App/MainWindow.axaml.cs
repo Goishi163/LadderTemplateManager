@@ -233,11 +233,19 @@ public partial class MainWindow : Window
         Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()), structs);
     });
 
+    /// <summary>参考URLをブラウザで開く。</summary>
+    private async void Link_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var text = (string)((Control)sender!).DataContext!;
+        if (ReferenceLink.Parse(text) is not { } uri) await Dialogs.Message(this, "参考URL", $"開けるのは、https:// か http:// から始まるURLだけです。\n{text}");
+        else if (!await Launcher.LaunchUriAsync(uri)) await Dialogs.Message(this, "参考URL", $"ブラウザで開けませんでした。\n{text}");
+    });
+
     private static FilePickerFileType MapType => new("変換表 (CSV)") { Patterns = ["*" + DeviceMap.Extension] };
 
     private async void ReadMap_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType], SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(App.ExeFolder) });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType], SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(MainViewModel.MapFolder()) });
         if (files.Count == 0) return;
         using var m = new MemoryStream();
         await using (var s = await files[0].OpenReadAsync()) await s.CopyToAsync(m);
@@ -252,7 +260,7 @@ public partial class MainWindow : Window
         if (map.Rows.Count == 0) { await Dialogs.Message(this, "変換表", "番号の決まったラベルがありません。先に、ラベルに番号を割り付けてください。"); return; }
         var file = await StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = "変換表を書き出す", SuggestedFileName = Vm.MapFileName, SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(Vm.MapFolder),
+            Title = "変換表を書き出す", SuggestedFileName = Vm.MapFileName, SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(MainViewModel.MapFolder()),
             DefaultExtension = DeviceMap.Extension[1..], FileTypeChoices = [MapType], ShowOverwritePrompt = true,
         });
         if (file == null) return;

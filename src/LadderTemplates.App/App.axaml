@@ -27,6 +27,12 @@
       <Style Selector="^.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#CFE3F7" /></Style>
       <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#B5D2EE" /></Style>
     </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0,1" /><Setter Property="MinHeight" Value="0" /><Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#0062B1" /><Setter Property="Cursor" Value="Hand" />
+      <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#004578" /></Style>
+      <Style Selector="^ TextBlock"><Setter Property="TextDecorations" Value="Underline" /></Style>
+    </Style>
     <Style Selector="Border.ribbonGroup">
       <Setter Property="BorderBrush" Value="#D5D9DE" /><Setter Property="BorderThickness" Value="0,0,1,0" /><Setter Property="Padding" Value="8,0" />
     </Style>

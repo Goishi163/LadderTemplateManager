@@ -48,7 +48,7 @@ public partial class EditWindow : Window
     private EditViewModel Vm => (EditViewModel)DataContext!;
 
     private string Snapshot() => string.Join('\0',
-        [Vm.Name, Vm.Category, Vm.Description, Vm.Body, Vm.DefinitionText, .. Vm.Rows.SelectMany(r => new[] { r.Label, r.Device, r.Comment })]);
+        [Vm.Name, Vm.Category, Vm.Description, Vm.Links, Vm.Body, Vm.DefinitionText, .. Vm.Rows.SelectMany(r => new[] { r.Label, r.Device, r.Comment })]);
 
     /// <summary>GX Works3 のラベルの画面でコピーした、行ごとの要素のコメント。</summary>
     private List<Dictionary<int, string>>? CopiedElements() => GxClipboard.Read(this, LabelElements.RowFormat) is { } data ? LabelElements.ParseRows(data) : null;

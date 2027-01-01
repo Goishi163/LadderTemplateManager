@@ -91,6 +91,22 @@ public class StructLibraryTests
     }
 
     [Fact]
+    public void 参考URLは複製と書き出しに入り_Webのページだけを開ける()
+    {
+        var t = T("1");
+        t.Links = ReferenceLink.Split("https://example.com/a?b=1\r\n\r\n http://example.com \nhttp://example.com");
+        Assert.Equal(["https://example.com/a?b=1", "http://example.com"], t.Links);
+        Assert.Equal(t.Links, t.Copy("x").Links);
+        var (read, _) = TemplateExchange.Read(TemplateExchange.Export([t], PlcSeries.IqR));
+        Assert.Equal(t.Links, read[0].Links);
+        Assert.Equal(ImportState.Same, TemplateExchange.Compare(read, [t])[0].State);
+        read[0].Links.Clear();
+        Assert.Equal(ImportState.Conflict, TemplateExchange.Compare(read, [t])[0].State);
+        foreach (var bad in new[] { "file:///C:/a.exe", "C:\\a.exe", "javascript:alert(1)", "www.example.com", "\\\\server\\a", "https://" }) Assert.Null(ReferenceLink.Parse(bad));
+        Assert.NotNull(ReferenceLink.Parse("https://例え.jp/資料"));
+    }
+
+    [Fact]
     public void 書き出したファイルに構造体が入る()
     {
         var (read, _) = TemplateExchange.Read(TemplateExchange.Export([T("1", A)], PlcSeries.IqR));

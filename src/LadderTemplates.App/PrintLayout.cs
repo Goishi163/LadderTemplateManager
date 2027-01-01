@@ -41,7 +41,7 @@ public sealed record PrintSource(string Name, string Category, string Descriptio
         if (vm.HasStructs)
             Add("構造体", vm.StructNote.Split('\n')[0], ["メンバ", "データ型", "クラス", "初期値", "定数", "コメント"], [1.4, 1.6, 1.2, 0.8, 0.8, 2],
                 vm.StructRows.Select(r => (r.Group, new[] { r.Name, r.DataType, r.Class, r.Initial, r.Constant, r.Comment })));
-        return new(t.Name, t.Category, t.Description, vm.UseDevices ? "実デバイスで出力" : "", vm.Problem, vm.Diagram is { Circuits.Count: > 0 } d ? d : null, tables);
+        return new(t.Name, t.Category, string.Join("\n", t.Links.Select(l => "参考: " + l).Prepend(t.Description).Where(s => s.Length > 0)), vm.UseDevices ? "実デバイスで出力" : "", vm.Problem, vm.Diagram is { Circuits.Count: > 0 } d ? d : null, tables);
     }
 
     /// <summary>要素のコメントのある配列は、要素も1行ずつ出す。</summary>

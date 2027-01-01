@@ -3,14 +3,16 @@
         Title="{Binding Title}" Width="1400" Height="840" MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterOwner" Background="#F3F5F7">
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="14">
-    <Grid ColumnDefinitions="2*,1.7*,3*" RowDefinitions="Auto,Auto">
+    <Grid ColumnDefinitions="2*,1.6*,2.2*,2.6*" RowDefinitions="Auto,Auto">
       <TextBlock Text="テンプレート名" Classes="label" />
-      <TextBox Grid.Row="1" Text="{Binding Name}" />
+      <TextBox Grid.Row="1" Text="{Binding Name}" VerticalAlignment="Top" />
       <TextBlock Grid.Column="1" Text="分類 (例: 搬送/コンベア)" Classes="label" Margin="8,0" />
       <AutoCompleteBox Name="CategoryBox" Grid.Row="1" Grid.Column="1" Text="{Binding Category}" ItemsSource="{Binding Categories}" FilterMode="Contains"
-                       MinimumPrefixLength="0" Margin="8,0" />
+                       MinimumPrefixLength="0" Margin="8,0" VerticalAlignment="Top" />
       <TextBlock Grid.Column="2" Text="説明" Classes="label" />
-      <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Description}" />
+      <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Description}" VerticalAlignment="Top" />
+      <TextBlock Grid.Column="3" Text="参考URL (1行に1つ。Enterで行を追加)" Classes="label" Margin="8,0,0,0" />
+      <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Links}" AcceptsReturn="True" MaxHeight="84" Margin="8,0,0,0" Watermark="https://" />
     </Grid>
 
     <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,8">
