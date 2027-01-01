@@ -162,6 +162,8 @@ public partial class MainViewModel : ObservableObject
         _all = Store.LoadAll(out var failed);
         _order = Store.LoadOrder();
         foreach (var t in _all) Normalize(t, Settings.Series);
+        var structs = StructLibrary.All(_all);
+        foreach (var t in _all) StructLibrary.Link(t, structs);
         IsEmpty = _all.Count == 0;
         Status = failed.Count > 0 ? "読み込めないテンプレートがあります: " + string.Join(", ", failed) : "";
         selectId ??= Selected?.Template.Id;
@@ -182,6 +184,47 @@ public partial class MainViewModel : ObservableObject
         t.InferUses();
     }
 
+    public IReadOnlyList<LadderTemplate> AllTemplates => _all;
+
+    /// <summary>登録済みのテンプレートどうしで、選んだ構造体の定義にそろえる。元のファイルは控えを取る。</summary>
+    public void UnifyStructs(List<StructDefinition> chosen)
+    {
+        var backup = SaveStructs(chosen, backup: true, out var count);
+        Reload(null);
+        Status = $"構造体の定義をそろえました。変えたテンプレート {count}件" + (backup != null ? $" (元のファイルの控え: {backup})" : "");
+    }
+
+    /// <summary>編集したテンプレートを保存し、変えた構造体を、同じ構造体を使うテンプレートにも入れる。</summary>
+    public void SaveEdited(LadderTemplate saved, List<StructDefinition> chosen)
+    {
+        if (_all.FirstOrDefault(t => t.Id == saved.Id) is { } old) StructLibrary.FollowComments(saved, old.Structs);
+        StructLibrary.Apply([saved], chosen);
+        StructLibrary.Link(saved, StructLibrary.All(_all));
+        Store.Save(saved);
+        _all = [.. _all.Where(t => t.Id != saved.Id), saved];
+        SaveStructs(chosen, backup: false, out var count);
+        Reload(saved.Id);
+        Status = $"「{saved.FullName}」を保存しました。" + (count > 0 ? $"同じ構造体を使うテンプレート {count}件も変えました。" : "");
+    }
+
+    private string? SaveStructs(List<StructDefinition> chosen, bool backup, out int count)
+    {
+        var changed = StructLibrary.Apply(_all, chosen);
+        count = changed.Count;
+        var folder = backup ? Store.Backup(changed, DateTime.Now) : null;
+        try { foreach (var t in changed) Store.Save(t); }
+        catch { Reload(null); throw; } // 途中で失敗したら、保存できたところまでを出す。残りは、次に起動したときの確認で選び直せる
+        return folder;
+    }
+
+    /// <summary>読み込むことにしたテンプレートの構造体のうち、読み込んだ後に残るテンプレートと中身が違うもの。</summary>
+    public List<StructConflict> ImportConflicts(IReadOnlyCollection<TransferRow> rows)
+    {
+        var incoming = rows.Where(r => r.Choice != TransferRow.Skip).ToList();
+        var kept = _all.Except(incoming.Where(r => r.Choice == TransferRow.Overwrite).Select(r => r.Current!));
+        return StructLibrary.Conflicts([.. kept, .. incoming.Select(r => r.Template)], incoming.SelectMany(r => r.Template.Structs).Select(s => s.Name));
+    }
+
     /// <summary>書き出したファイルを読み、いまの一覧と比べる。まだ保存しない。</summary>
     public (List<ImportItem> Items, PlcSeries Series) ReadImport(byte[] file)
     {
@@ -192,8 +235,10 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>選んだとおりに保存する。上書きは、選んだ行だけで行う。</summary>
     /// <param name="order">ファイルに入っていた一覧の順番</param>
-    public void Import(IEnumerable<TransferRow> rows, TemplateOrder order)
+    /// <param name="structs">中身の違う構造体について、選んだ定義</param>
+    public void Import(IReadOnlyCollection<TransferRow> rows, TemplateOrder order, List<StructDefinition> structs)
     {
+        StructLibrary.Apply(rows.Select(r => r.Template).ToList(), structs);
         var ids = new Dictionary<string, string>(); // ファイルの Id → 保存した Id
         var used = _all.ToList();
         int added = 0, replaced = 0;
@@ -219,12 +264,20 @@ public partial class MainViewModel : ObservableObject
         }
         Search = "";
         Reload(select);
+        string? backup = null;
+        var unified = 0;
+        if (structs.Count > 0)
+        {
+            backup = SaveStructs(structs, backup: true, out unified);
+            Reload(select);
+        }
         if (_order.Merge(order, ids, _all))
         {
             Store.SaveOrder(_order);
             Reload(select);
         }
-        Status = $"インポートしました。追加 {added}件、上書き {replaced}件";
+        Status = $"インポートしました。追加 {added}件、上書き {replaced}件"
+            + (unified > 0 ? $"、構造体をそろえたテンプレート {unified}件 (元のファイルの控え: {backup})" : "");
     }
 
     private void Filter()

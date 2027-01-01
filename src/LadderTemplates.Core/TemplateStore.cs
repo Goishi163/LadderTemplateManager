@@ -73,6 +73,22 @@ public sealed class TemplateStore
 
     public void Delete(LadderTemplate t) => File.Delete(Path.Combine(TemplateFolder, t.Id + ".json"));
 
+    public const string BackupFolder = "控え";
+
+    /// <summary>まとめて書き換える前に、いまのファイルをそのまま写しておく。</summary>
+    /// <returns>写した先。写すものがなければ null</returns>
+    public string? Backup(IEnumerable<LadderTemplate> templates, DateTime now)
+    {
+        var files = templates.Select(t => Path.Combine(TemplateFolder, t.Id + ".json")).Where(File.Exists).ToList();
+        if (files.Count == 0) return null;
+        var parent = Path.Combine(TemplateFolder, BackupFolder);
+        var folder = Path.Combine(parent, $"{now:yyyyMMdd_HHmmss}");
+        for (var i = 2; Directory.Exists(folder); i++) folder = Path.Combine(parent, $"{now:yyyyMMdd_HHmmss}_{i}");
+        Directory.CreateDirectory(folder);
+        foreach (var f in files) File.Copy(f, Path.Combine(folder, Path.GetFileName(f)));
+        return folder;
+    }
+
     /// <summary>一覧の順番を書くファイル。テンプレート (*.json) として読まれないよう、拡張子を変えてある。</summary>
     public const string OrderFile = "並び順.txt";
 

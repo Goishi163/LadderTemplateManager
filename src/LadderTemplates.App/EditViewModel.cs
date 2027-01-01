@@ -62,8 +62,21 @@ public partial class EditViewModel : ObservableObject
     private List<(string Key, string Device)> _order = [];
     public string Title { get; }
 
-    public EditViewModel(LadderTemplate t, AppSettings settings)
+    // ほかのテンプレートと、そこに登録してある構造体
+    private readonly List<LadderTemplate> _others;
+    private readonly List<StructDefinition> _library, _before;
+    private readonly HashSet<string> _removed = [];
+    private readonly bool _ready;
+    [ObservableProperty] private string _structNote = "";
+    /// <summary>保存するときに選んだ、ほかのテンプレートにも入れる定義。</summary>
+    public List<StructDefinition> ChosenStructs { get; set; } = [];
+
+    /// <param name="all">登録済みのすべてのテンプレート</param>
+    public EditViewModel(LadderTemplate t, AppSettings settings, IReadOnlyList<LadderTemplate> all)
     {
+        _others = all.Where(o => o.Id != t.Id).ToList();
+        _library = StructLibrary.All(_others);
+        _before = all.FirstOrDefault(o => o.Id == t.Id)?.Structs ?? [];
         _id = t.Id;
         _settings = settings;
         (_name, _category, _description, _body) = (t.Name, t.Category, t.Description, t.Body);
@@ -81,6 +94,7 @@ public partial class EditViewModel : ObservableObject
         foreach (var s in t.Structs) Structs.Add(new(s.Copy()));
         SelectedStruct = Structs.FirstOrDefault();
         Refresh();
+        _ready = true;
     }
 
     partial void OnBodyChanged(string value) => Refresh();
@@ -351,6 +365,7 @@ public partial class EditViewModel : ObservableObject
             Labels.Clear();
             foreach (var l in _labels) Labels.Add(new(l, linked: names.Contains(l.Name)));
         }
+        AddRegistered();
         var fbs = lines.Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).ToHashSet();
         var unknown = _labels.Concat(Structs.SelectMany(s => s.Definition.Members)).Select(l => LabelTable.TypeName(l.DataType))
             .Where(n => n.Length > 0 && !LabelTable.IsBasicType(n) && !fbs.Contains(n) && Structs.All(s => s.Name != n)).Distinct().ToList();
@@ -455,7 +470,60 @@ public partial class EditViewModel : ObservableObject
         for (var i = 1; ; i++) if (labels.All(l => l.Name != name + i)) return name + i;
     }
 
-    partial void OnSelectedStructChanged(StructItem? value) => ShowMembers();
+    partial void OnSelectedStructChanged(StructItem? oldValue, StructItem? newValue)
+    {
+        if (oldValue != null) oldValue.PropertyChanged -= Renamed;
+        if (newValue != null) newValue.PropertyChanged += Renamed;
+        ShowMembers();
+        ShowStructNote();
+
+        void Renamed(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ShowStructNote();
+    }
+
+    private void ShowStructNote()
+    {
+        var users = _others.Where(t => t.Structs.Any(s => s.Name == SelectedStruct?.Name.Trim())).Select(t => t.FullName).Distinct().ToList();
+        StructNote = users.Count == 0 ? "" : $"この構造体は、次のテンプレートと共通です。ここで変えると、保存するときに確認したうえで、そちらも同じ内容になります: {string.Join("、", users)}";
+    }
+
+    /// <summary>まだ使っていない、登録済みの構造体。</summary>
+    public List<(string Name, string Text)> Registered() => _library.Where(d => Structs.All(s => s.Name != d.Name))
+        .Select(d => (d.Name, $"{d.Name}  (メンバ {d.Members.Count}個、{string.Join("、", _others.Where(t => t.Structs.Any(s => s.Name == d.Name)).Select(t => t.FullName).Distinct())})")).ToList();
+
+    /// <summary>登録済みの構造体を使う。メンバの型になっている構造体も一緒に入れる。</summary>
+    public void PickStruct(string name)
+    {
+        AddFromLibrary(name);
+        SelectedStruct = Structs.FirstOrDefault(s => s.Name == name);
+        ShowLabels();
+    }
+
+    private void AddFromLibrary(string name)
+    {
+        foreach (var d in StructLibrary.With(_library, name))
+        {
+            _removed.Remove(d.Name);
+            if (Structs.All(s => s.Name != d.Name)) Structs.Add(new(d));
+        }
+        SelectedStruct ??= Structs.FirstOrDefault();
+    }
+
+    /// <summary>ラベルか構造体のメンバの型が登録済みの構造体なら、その定義を使う。この画面で消したものは、もう一度入れない。</summary>
+    private void AddRegistered()
+    {
+        if (!_ready && !UsesStructs) return;
+        var types = _labels.Concat(Structs.SelectMany(s => s.Definition.Members)).Select(l => LabelTable.TypeName(l.DataType)).Distinct()
+            .Where(n => !_removed.Contains(n) && Structs.All(s => s.Name != n) && _library.Any(d => d.Name == n)).ToList();
+        foreach (var n in types) AddFromLibrary(n);
+        if (types.Count > 0) UsesStructs = true;
+    }
+
+    /// <summary>この画面で変えた構造体のうち、ほかのテンプレートと中身が違うもの。</summary>
+    public List<StructConflict> StructConflicts(LadderTemplate built)
+    {
+        var changed = built.Structs.Where(s => s.Members.Count > 0 && _before.All(b => StructLibrary.Key(b) != StructLibrary.Key(s))).Select(s => s.Name);
+        return StructLibrary.Conflicts([built, .. _others], changed);
+    }
 
     private void ShowMembers()
     {
@@ -469,7 +537,7 @@ public partial class EditViewModel : ObservableObject
         var fbs = InstructionList.Parse(Body).Where(l => l.IsFbCall && l.Args.Count > 0).Select(l => l.Args[0]).ToHashSet();
         var name = _labels.Concat(Structs.SelectMany(s => s.Definition.Members)).Select(l => LabelTable.TypeName(l.DataType))
             .FirstOrDefault(n => n.Length > 0 && !LabelTable.IsBasicType(n) && !fbs.Contains(n) && Structs.All(s => s.Name != n));
-        for (var i = 1; name == null; i++) if (Structs.All(s => s.Name != "STRUCT" + i)) name = "STRUCT" + i;
+        for (var i = 1; name == null; i++) if (Structs.All(s => s.Name != "STRUCT" + i) && _library.All(d => d.Name != "STRUCT" + i)) name = "STRUCT" + i;
         Structs.Add(new(new() { Name = name }));
         SelectedStruct = Structs[^1];
         ShowLabels();
@@ -479,6 +547,7 @@ public partial class EditViewModel : ObservableObject
     {
         if (SelectedStruct is not { } s) return;
         Structs.Remove(s);
+        _removed.Add(s.Name);
         SelectedStruct = Structs.FirstOrDefault();
         ShowLabels();
     }
@@ -644,7 +713,9 @@ public partial class EditViewModel : ObservableObject
             : Body.Trim().Length == 0 ? "回路がありません。GX Works3で回路をコピーし、Ctrl+Vで貼り付けてください。"
             : FindProblems() is { Count: > 0 } p ? string.Join("\n", p) : "";
         if (Structs.Any(s => s.Name.Trim().Length == 0) || _labels.Any(l => l.Name.Length == 0)) error = "名前が空のラベルか構造体があります。";
+        if (Structs.GroupBy(s => s.Name.Trim()).FirstOrDefault(g => g.Count() > 1) is { } same) error = $"構造体 {same.Key} が2つ以上あります。1つにしてください。";
         if (error.Length > 0) return null;
+        foreach (var s in Structs) if (s.Name != s.Name.Trim()) s.Name = s.Name.Trim();
         var built = new LadderTemplate
         {
             Id = _id, Name = Name.Trim(), Category = Category.Trim(), Description = Description.Trim(), Body = Body.TrimEnd(), Clip = Clip,

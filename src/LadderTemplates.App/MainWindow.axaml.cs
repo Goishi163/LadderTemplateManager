@@ -42,7 +42,7 @@ public partial class MainWindow : Window
             else if (e is { Key: Avalonia.Input.Key.P, KeyModifiers: Avalonia.Input.KeyModifiers.Control } && Vm.HasSelection) { e.Handled = true; Print_Click(null, e); }
         };
         Opened += (_, _) => { if (Vm.UseDevices) Tabs.SelectedItem = AssignTab; }; // 起動したときに選ばれているテンプレートの分
-        Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); };
+        Opened += async (_, _) => { if (Vm.StartupMessage.Length > 0) await Dialogs.Message(this, "テンプレートの保存場所", Vm.StartupMessage); await UnifyStructs(); };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainViewModel vm) return;
@@ -58,6 +58,15 @@ public partial class MainWindow : Window
     }
 
     private MainViewModel Vm => (MainViewModel)DataContext!;
+
+    /// <summary>同じ名前で中身の違う構造体が登録されていれば、どれにそろえるかを聞く。</summary>
+    private Task UnifyStructs() => Guard(async () =>
+    {
+        var chosen = await StructWindow.Ask(this, "構造体の確認",
+            "同じ名前の構造体は、すべてのテンプレートで共通の定義として使います。次の構造体は、テンプレートによって内容が違います。どの内容にそろえるか選んでください。\n元のファイルは、テンプレートのフォルダの中の「控え」に残します。",
+            "選んだ内容にそろえる", "あとで", StructChoice.ForRegistered(StructLibrary.Conflicts(Vm.AllTemplates)));
+        if (chosen is { Count: > 0 }) Vm.UnifyStructs(chosen);
+    });
 
     /// <summary>ファイル操作などの失敗でアプリを落とさず、画面に出す。</summary>
     private async Task Guard(Func<Task> action)
@@ -168,11 +177,9 @@ public partial class MainWindow : Window
 
     private Task Edit(LadderTemplate template) => Guard(async () =>
     {
-        var vm = new EditViewModel(template, Vm.Settings) { Categories = Vm.Categories };
+        var vm = new EditViewModel(template, Vm.Settings, Vm.AllTemplates) { Categories = Vm.Categories };
         if (await new EditWindow { DataContext = vm }.ShowDialog<LadderTemplate?>(this) is not { } saved) return;
-        Vm.Store.Save(saved);
-        Vm.Reload(saved.Id);
-        Vm.Status = $"「{saved.FullName}」を保存しました。";
+        Vm.SaveEdited(saved, vm.ChosenStructs);
     });
 
     private async void Delete_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
@@ -220,7 +227,10 @@ public partial class MainWindow : Window
             guide += $"\n注意: このファイルは{(series == PlcSeries.IqF ? "iQ-F (X/Yは8進数)" : "iQ-R (X/Yは16進数)")}の設定で作られています。今の設定と違うので、X/Yの番号を確認してください。";
         if (!await new TransferWindow("テンプレートのインポート", guide, "読み込む", rows,
             "内容が違うものをまとめて変える:", rows.Where((_, i) => items[i].State == ImportState.Conflict).ToList()).ShowDialog<bool>(this)) return;
-        Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()));
+        var incoming = rows.Select(r => r.Template).ToList();
+        if (await StructWindow.Ask(this, "構造体の確認", "読み込むテンプレートと登録済みのテンプレートで、同じ名前の構造体の内容が違います。どちらにそろえるか選んでください。選んだ内容が、その構造体を使うすべてのテンプレートに入ります。",
+            "選んだ内容で読み込む", "読み込みをやめる", StructChoice.ForImport(Vm.ImportConflicts(rows), incoming)) is not { } structs) return;
+        Vm.Import(rows, TemplateExchange.ReadOrder(m.ToArray()), structs);
     });
 
     private async void Print_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
@@ -246,5 +256,6 @@ public partial class MainWindow : Window
         var count = TemplateLocation.Count(Vm.Store.TemplateFolder);
         Vm.ChangeFolder(folder, count > 0 && await Dialogs.Confirm(this, "保存場所の変更",
             $"いまのテンプレート{count}件を、新しい場所にコピーしますか?\n{folder}\n\nどちらを選んでも、いまの場所のファイルは消えません。新しい場所に同じファイルがあるときは、上書きしません。", "コピーする", "コピーしない"));
+        await UnifyStructs();
     });
 }

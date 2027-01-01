@@ -87,6 +87,20 @@ public partial class EditWindow : Window
     private void DeleteLabels(List<ISheetRow> rows) => Vm.DeleteLabels(rows);
     private void AddMember() => Vm.AddMember();
     private void DeleteMembers(List<ISheetRow> rows) => Vm.DeleteMembers(rows);
+    /// <summary>登録済みの構造体の一覧を、ボタンの下に出す。</summary>
+    private async void PickStruct_Click(object? sender, RoutedEventArgs e)
+    {
+        var found = Vm.Registered();
+        if (found.Count == 0) { await Dialogs.Message(this, "登録済みの構造体", "ほかのテンプレートに、まだ使っていない構造体はありません。"); return; }
+        var menu = new MenuFlyout();
+        foreach (var (name, text) in found)
+        {
+            var item = new MenuItem { Header = new TextBlock { Text = text } }; // 文字のまま渡すと、_ が消える
+            item.Click += (_, _) => Vm.PickStruct(name);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt((Control)sender!);
+    }
     private void AddStruct_Click(object? sender, RoutedEventArgs e) => Vm.AddStruct();
     private void DeleteStruct_Click(object? sender, RoutedEventArgs e) => Vm.DeleteStruct();
     /// <summary>ラダー図の回路をダブルクリックして、その上にステートメントを直接入力する。</summary>
@@ -144,6 +158,9 @@ public partial class EditWindow : Window
     {
         EndStatement(commit: true);
         if (Vm.TryBuild(out var error) is not { } t) { await Dialogs.Message(this, "保存できません", error); return; }
+        if (await StructWindow.Ask(this, "構造体の確認", "この構造体は、ほかのテンプレートでも使っています。どちらの内容にそろえるか選んでください。選んだ内容が、その構造体を使うすべてのテンプレートに入ります。\nこのテンプレートだけを変えたいときは、「編集に戻る」を押して、構造体に別の名前を付けてください。",
+            "選んだ内容で保存", "編集に戻る", StructChoice.ForEdited(Vm.StructConflicts(t), t)) is not { } structs) return;
+        Vm.ChosenStructs = structs;
         _closing = true;
         Close(t);
     }
