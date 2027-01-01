@@ -117,7 +117,7 @@ public partial class MainViewModel : ObservableObject
     public string MapFileName => MapFile?.Name ?? DeviceMap.FileNameOf(Assigns.Where(a => a.Entry.Error.Length == 0 && a.Device.Length > 0).Select(a =>
         (a.Entry.Root, a.Entry.StructName.Length == 0 ? "" : Labels.FirstOrDefault(l => l.Name == a.Entry.Root) is { } l ? LabelTable.TypeName(l.DataType) : a.Entry.StructName)));
 
-    /// <summary>変換表の画面が最初に開くフォルダ。使っている表のある場所か、EXE と同じフォルダ。</summary>
+    /// <summary>変換表を書き出す画面が最初に開くフォルダ。同じ表に足せるよう、使っている表のある場所にする。なければ EXE と同じフォルダ。読み込む画面は、いつも EXE と同じフォルダから始める。</summary>
     public string MapFolder => Path.GetDirectoryName(MapFile?.Path) is { Length: > 0 } f && Directory.Exists(f) ? f : App.ExeFolder;
 
     /// <summary>書き出した表を、次のテンプレートでもそのまま使う。</summary>

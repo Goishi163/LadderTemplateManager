@@ -237,7 +237,7 @@ public partial class MainWindow : Window
 
     private async void ReadMap_Click(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType], SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(Vm.MapFolder) });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "変換表を読み込む", FileTypeFilter = [MapType], SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(App.ExeFolder) });
         if (files.Count == 0) return;
         using var m = new MemoryStream();
         await using (var s = await files[0].OpenReadAsync()) await s.CopyToAsync(m);
